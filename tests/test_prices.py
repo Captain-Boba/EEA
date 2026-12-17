@@ -61,7 +61,7 @@ class WholesalePriceImportTests(unittest.TestCase):
         return WholesalePriceImporter(self.connection, FixturePriceClient(text), today=today)
 
     def test_complete_csv_import_keeps_raw_payload_and_maps_all_31_countries(self):
-        payload = fixture_text()
+        payload = fixture_text() + "Kosovo,XKX,2025-01-01,52.00\nMoldova,MDA,2025-01-01,49.00\n"
         result = self.importer(payload).import_prices()
 
         self.assertEqual(result["countries"], 31)
@@ -93,6 +93,7 @@ class WholesalePriceImportTests(unittest.TestCase):
 
     def test_damaged_header_duplicate_and_non_numeric_price_are_rejected(self):
         invalid_payloads = (
+            fixture_text() + "Unknown,ZZZ,2025-01-01,48.00\n",
             fixture_text().replace("Price (EUR/MWhe)", "Price (EUR/MWh)", 1),
             fixture_text() + "Germany,DEU,2025-01-01,50.00\n",
             fixture_text().replace("Germany,DEU,2025-01-01,1.00", "Germany,DEU,2025-01-01,not-a-number"),

@@ -1,0 +1,26 @@
+name: Monthly refresh health
+
+on:
+  schedule:
+    # Production is due on day 2 at 03:00 UTC. Allow time for the first retry.
+    - cron: "37 10 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check-publication:
+    if: github.repository == 'Captain-Boba/EEA'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check the published month independently of Railway
+        shell: bash
+        run: |
+          curl --fail --silent --show-error --retry 3 --retry-all-errors --max-time 30 \
+            --header 'Cache-Control: no-cache' https://ee-atlas.eu/api/health \
+            | python3 scripts/check_refresh_health.py

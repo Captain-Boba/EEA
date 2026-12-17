@@ -152,7 +152,7 @@ def monthly_refresh_health(database_path: Path | str) -> dict[str, Any]:
     month = status.get("target_month")
     if isinstance(month, str) and re.fullmatch(r"[0-9]{4}-(0[1-9]|1[0-2])", month):
         result["target_month"] = month
-    for key in ("completed_at", "next_attempt_at"):
+    for key in ("started_at", "completed_at", "next_attempt_at"):
         try:
             timestamp = datetime.fromisoformat(str(status.get(key)))
             if timestamp.tzinfo is not None:

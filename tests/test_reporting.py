@@ -73,6 +73,17 @@ class ReportingTests(unittest.TestCase):
         self.assertIsNone(summary["FR"]["generation_twh"])
         self.assertNotIn("private-secret", b"".join(first.values()).decode())
 
+    def test_last_month_in_cache_is_verified(self):
+        self.payload["data"][0]["date"] = "2025-12-01"
+        self.cache(self.payload, start="2025-12", end="2025-12")
+        with database(self.db) as connection:
+            connection.execute("UPDATE api_cache SET endpoint='ember/electricity-generation/monthly' "
+                               "WHERE start_date='2025-12'")
+            connection.execute("UPDATE period_observation SET granularity='monthly', "
+                               "period_start='2025-12-01', source_endpoint='electricity-generation/monthly'")
+            connection.commit()
+        self.assertEqual(self.report()["ember_cache_checks"][0]["counts"], {"matched": 1})
+
     def test_newest_missing_cache_value_is_not_masked_by_older_response(self):
         self.cache({"data": []}, start="2015", end="2025", fetched="2026-09-23T00:00:00+00:00")
         report = self.report()
@@ -219,12 +230,12 @@ class ReportingTests(unittest.TestCase):
         for name, digest in manifest["files"].items():
             self.assertEqual(hashlib.sha256((root / name).read_bytes()).hexdigest(), digest, name)
 
-    def test_monthly_cache_upper_bound_is_exclusive(self):
+    def test_month_after_inclusive_cache_end_is_not_covered(self):
         with database(self.db) as connection:
             connection.execute("UPDATE period_observation SET period_start='2025-02-01',period_end='2025-02-28',"
                 "granularity='monthly',source_endpoint='electricity-generation/monthly'")
             connection.execute("UPDATE api_cache SET endpoint='ember/electricity-generation/monthly',"
-                "start_date='2025-01',end_date='2025-02'")
+                "start_date='2025-01',end_date='2025-01'")
             connection.commit()
         self.assertEqual(self.report()["ember_cache_checks"][0]["counts"], {"unverifiable_no_cache": 1})
 

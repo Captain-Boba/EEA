@@ -145,7 +145,6 @@ BATTERY_CHARTS_POWER_ENDPOINT = "bess_monthly_power"
 BATTERY_CHARTS_COMBINED_ENDPOINT = "bess_monthly_energy+bess_monthly_power"
 BATTERY_CHARTS_SOURCE_LABEL = "Battery-Charts – bereinigter MaStR-Gesamtbestand, CC BY 4.0"
 
-# Albania remains present in Ember's vendor CSV but is intentionally outside
-# the Atlas catalog. It is ignored while every other unknown ISO3 code remains
-# a hard validation error.
-EXCLUDED_VENDOR_ISO3 = frozenset({"ALB"})
+# Ember's price CSV also covers Albania, Kosovo and Moldova, outside the
+# Atlas catalog. Other unknown codes must still fail validation.
+EXCLUDED_VENDOR_ISO3 = frozenset({"ALB", "XKX", "MDA"})

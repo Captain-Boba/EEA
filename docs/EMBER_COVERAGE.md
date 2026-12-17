@@ -4,7 +4,7 @@ Status: current 31-country Atlas architecture as documented on 22 August 2026.
 
 - Monthly and yearly generation, demand and carbon-intensity observations are stored separately in `period_observation`.
 - The local history is intentionally limited to 2015 and later in the UI.
-- Albania is not part of the Atlas catalog. Vendor raw files may still contain it, but normalized Atlas observations do not.
+- Albania, Kosovo and Moldova are outside the Atlas catalog. Ember's raw price CSV includes them, but normalized Atlas observations do not.
 - The yearly demand endpoint may fail. Annual demand is derived only when all twelve monthly Ember values exist.
 - National wholesale prices come from Ember's European Wholesale Electricity Price Data monthly CSV.
 - Historical annual prices remain empty when fewer than twelve completed months are available.

@@ -483,8 +483,8 @@
           "period": {"type": "string"},
           "period_status": {"type": "string"},
           "data_status": {"type": "string"},
-          "retained_source_periods": {"type": "array", "items": {"type": "string"}, "description": "YYYY-MM periods retained from an older snapshot after an Ember source gap."},
-          "retained_source_metrics": {"type": "array", "items": {"type": "string"}, "description": "Public metric IDs depending on retained monthly observations; not newly verified source values."},
+          "retained_source_periods": {"type": "array", "items": {"type": "string"}, "description": "Months (YYYY-MM) or years (YYYY) with observations retained from an older snapshot after an Ember source gap."},
+          "retained_source_metrics": {"type": "array", "items": {"type": "string"}, "description": "Public metric IDs depending on retained observations; not newly verified source values."},
           "quality_issues": {"type": "array", "items": {"type": "object"}}
         },
         "additionalProperties": true
@@ -512,6 +512,7 @@
           "last_run_status": {"type": "string", "enum": ["not_run", "unreadable_report", "running", "success", "failed"]},
           "target_month": {"type": "string", "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"},
           "completed_at": {"type": "string", "format": "date-time"},
+          "started_at": {"type": "string", "format": "date-time"},
           "next_attempt_at": {"type": "string", "format": "date-time"},
           "publication": {"type": "string", "enum": ["published", "not_published", "unknown"]},
           "sources": {

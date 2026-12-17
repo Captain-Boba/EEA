@@ -244,8 +244,11 @@ class MonthlyRefreshTests(unittest.TestCase):
         self.assertEqual(health["sources"]["ember"], "failed_critical")
         self.assertEqual(health["publication"], "unknown")
         self.assertNotIn("secret", json.dumps(health))
+        report.write_text(json.dumps({"status": "running", "started_at": "2026-12-02T04:00:00+01:00"}),
+                          encoding="utf-8")
+        self.assertEqual(monthly_refresh_health(self.atlas)["started_at"], "2026-12-02T03:00:00+00:00")
         report.write_text(json.dumps({"status": "private/path", "target_month": "secret",
-            "completed_at": "secret", "sources": {}}), encoding="utf-8")
+            "started_at": "secret", "completed_at": "secret", "sources": {}}), encoding="utf-8")
         self.assertEqual(monthly_refresh_health(self.atlas), {"last_run_status": "unreadable_report"})
 
     def test_public_source_status_is_allowlisted_and_retention_is_a_warning(self):

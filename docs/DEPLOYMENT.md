@@ -265,7 +265,7 @@ To roll back, stop the server, restore the previous Atlas snapshot, and start it
 
 It returns a non-success status when either database cannot be reached. A failed
 refresh alone does not make the serving database unhealthy. The refresh summary
-may add `target_month`, `completed_at`, `next_attempt_at`, `publication`, `sources`
+may add `target_month`, `started_at`, `completed_at`, `next_attempt_at`, `publication`, `sources`
 and `source_warnings`. These describe the last recorded attempt, not proof that
 a worker is alive or all upstream data is recent. It never exposes file paths,
 detailed errors, source payloads, request URLs or secrets.
@@ -273,7 +273,7 @@ detailed errors, source payloads, request URLs or secrets.
 For example, `last_run_status=success`, `publication=published` and
 `sources.jrc_storage=failed_optional` means the core candidate was published
 while JRC kept its previous data. `refreshed_with_retention` identifies Ember
-updates containing explicitly retained historical months. Inspect the local
+updates containing explicitly retained historical months or annual zero pairs. Inspect the local
 monthly report for the details. A successful month does not retry optional
 sources automatically. If `publication=not_published`, even `refreshed` source
 steps belong only to the rejected attempt, not the serving database.
@@ -283,6 +283,25 @@ after a completed attempt, including `unknown` for incomplete legacy reports.
 The health contract is documented in `/openapi.json`. Do not turn these source
 warnings into service restart/HTTP-503 conditions; database availability and
 data freshness are different signals.
+
+### Monthly publication alert
+
+The **Monthly refresh health** GitHub Actions workflow reads the public
+`/api/health` endpoint daily at 10:37 UTC, independently of Railway. It runs
+only in Captain-Boba/EEA, needs no Railway credentials and never triggers a
+refresh. After deployment, use **Actions → Monthly refresh health → Run workflow**
+on the default branch to test it. Enable [failed workflow notifications](https://docs.github.com/en/actions/concepts/workflows-and-actions/notifications-for-workflow-runs)
+for the account responsible for the schedule. GitHub can [disable scheduled
+workflows in inactive public repositories](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows)
+after 60 days without repository activity.
+
+A failed attempt, unreadable report, run lasting six hours or more, or overdue
+publication fails the check. The previous month is accepted until day 2 at
+10:00 UTC, allowing for the 03:00 run and first retry. Adjust this deadline in
+`scripts/check_refresh_health.py` if the production schedule changes. Retained
+data and optional failures alone do not fail a published month. Inspect the
+Railway monthly report before retrying. This checks publication, not whether
+each provider has already released data for the latest calendar month.
 
 ## Community backups and restore
 

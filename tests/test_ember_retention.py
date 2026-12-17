@@ -13,7 +13,9 @@ from electricity_atlas.ember_importer import EmberImporter
 from electricity_atlas.ember_aggregation import aggregate_ember_country
 from electricity_atlas.ember_retention import (
     monthly_ember_baseline, retain_monthly_source_gaps, RETAINED_SOURCE_GAP,
+    yearly_generation_baseline, retain_yearly_zero_pairs,
 )
+from electricity_atlas.localization import localize_payload
 from electricity_atlas.refresh_safety import observation_coverage, require_preserved_coverage
 from electricity_atlas.timeseries import build_timeseries
 from electricity_atlas.country_profile import _metric_payload
@@ -51,6 +53,75 @@ class EmberRetentionTests(unittest.TestCase):
                         (country, month + "-01", series))
         self.db.execute("UPDATE period_observation SET value=value*2, quality_status='observed' "
                         "WHERE country_code=? AND period_start=?", (country, month + "-01"))
+
+    def annual(self, year, pair=None, total=100):
+        client = MagicMock()
+        def payload(*args, extra, **kwargs):
+            aggregate = extra["is_aggregate_series"] == "true"
+            items = [("Total generation", total, 100), ("Renewables", 30, 30)] if aggregate else [
+                ("Wind", 30, 30), ("Gas", 70, 70)]
+            if not aggregate and pair is not None:
+                items.append(("Other renewables", *pair))
+            return {"data": [dict(entity_code="GBR", date=str(year), series=name,
+                                  generation_twh=value, share_of_generation_pct=share,
+                                  is_aggregate_series=aggregate) for name, value, share in items]}
+        client.get.side_effect = payload
+        EmberImporter(self.db, client=client, refresh=True)._import_endpoint(
+            "UK", "electricity-generation/yearly", "yearly", str(year), str(year))
+
+    def test_yearly_withdrawal_of_twelve_zeros_repeats_and_recovers(self):
+        for year in range(2020, 2026):
+            self.annual(year, (0, 0))
+        coverage = observation_coverage(self.db)
+        for _ in range(2):
+            before = yearly_generation_baseline(self.db)
+            for year in range(2020, 2026):
+                self.annual(year, total=101)
+            with self.assertRaisesRegex(ValueError, "12 published"):
+                require_preserved_coverage(self.db, coverage)
+            report = retain_yearly_zero_pairs(self.db, before)
+            require_preserved_coverage(self.db, coverage)
+            self.assertEqual(report["retained_observations"], 12)
+            self.assertEqual(len(report["retained_periods"]), 6)
+            self.assertEqual(self.db.execute("SELECT COUNT(*) FROM period_observation WHERE quality_status=?",
+                                             (RETAINED_SOURCE_GAP,)).fetchone()[0], 12)
+        row = aggregate_ember_country(self.db, "UK", 2025)
+        self.assertEqual(row["generation_twh"], 101)
+        self.assertEqual(row["other_renewables_twh"], 0)
+        self.assertEqual(row["other_renewables_share_pct"], 0)
+        self.assertEqual(row["retained_source_periods"], ["2025"])
+        self.assertEqual(set(row["retained_source_metrics"]), {
+            "other_renewables_twh", "other_renewables_share_pct", "other_renewables_per_capita_mwh"})
+        self.assertIn("Nullwerte", localize_payload(row, "de")["quality_issues"][-1]["details"])
+        self.assertIn("Other renewables", row["quality_issues"][-1]["details"])
+        self.db.execute("""INSERT INTO period_observation VALUES
+            ('UK','2025-01-01','2025-12-31','yearly','eurostat','population','','population',
+             1000000,'people','observed')""")
+        series = build_timeseries(self.db, "other_renewables_per_capita_mwh", ["UK"], "2025", "2025")
+        self.assertEqual(series["countries"][0]["values"][0]["quality_status"], RETAINED_SOURCE_GAP)
+        before = yearly_generation_baseline(self.db)
+        self.annual(2025, (1, 1))
+        self.assertFalse(retain_yearly_zero_pairs(self.db, before)["retained_periods"])
+        row = aggregate_ember_country(self.db, "UK", 2025)
+        self.assertEqual(row["other_renewables_twh"], 1)
+        self.assertFalse(row["retained_source_periods"])
+
+    def test_other_yearly_losses_remain_critical(self):
+        for old, new, outage in [
+                ((1, 0), None, None), ((0, 1), None, None), ((0, None), None, None),
+                ((0, 0), (0, None), None), ((0, 0), (None, 0), None),
+                ((0, 0), None, "generation_total"), ((0, 0), None, "generation_wind"),
+                ((0, 0), None, "generation_renewables"), ((0, 0), None, "all")]:
+            with self.subTest(old=old, new=new, outage=outage):
+                self.annual(2024, old)
+                coverage = observation_coverage(self.db)
+                before = yearly_generation_baseline(self.db)
+                self.annual(2024, new)
+                if outage:
+                    self.db.execute("DELETE FROM period_observation WHERE metric=? OR ?='all'", (outage, outage))
+                self.assertFalse(retain_yearly_zero_pairs(self.db, before)["retained_periods"])
+                with self.assertRaises(ValueError):
+                    require_preserved_coverage(self.db, coverage)
 
     def test_partial_loss_restores_whole_month_but_keeps_other_updates(self):
         self.seed()
@@ -182,6 +253,7 @@ class EmberRetentionTests(unittest.TestCase):
 
     def test_scheduled_lifecycle_publishes_retention_but_later_failure_publishes_nothing(self):
         self.seed()
+        self.annual(2024, (0, 0))
         for fail_prices in (False, True):
             with self.subTest(fail_prices=fail_prices), tempfile.TemporaryDirectory() as directory:
                 path = Path(directory) / "atlas.sqlite3"
@@ -192,7 +264,7 @@ class EmberRetentionTests(unittest.TestCase):
                 def importer(connection, **_kwargs):
                     stub = MagicMock()
                     def import_range(*_args):
-                        connection.execute("DELETE FROM period_observation WHERE source_series='Solar'")
+                        connection.execute("DELETE FROM period_observation WHERE source_series IN ('Solar', 'Other renewables')")
                         connection.execute("UPDATE period_observation SET value=value*2")
                         connection.commit()
                         return {"errors": 0, "successes": ["fixture"]}
@@ -228,9 +300,10 @@ class EmberRetentionTests(unittest.TestCase):
                         result = run_scheduled_refresh(path)
                         self.assertEqual(result["status"], "success")
                         self.assertEqual(result["refresh"]["ember"]["status"], "refreshed_with_retention")
+                        self.assertEqual(result["refresh"]["ember"]["yearly_retention"]["retained_observations"], 2)
                         with closing(sqlite3.connect(path)) as published:
                             self.assertEqual(published.execute("SELECT COUNT(*) FROM period_observation WHERE quality_status=?",
-                                                               (RETAINED_SOURCE_GAP,)).fetchone()[0], 7)
+                                                               (RETAINED_SOURCE_GAP,)).fetchone()[0], 9)
                 self.assertFalse((Path(directory) / ".refresh-work").exists())
 
 

@@ -25,6 +25,12 @@ RETAINED_DETAILS_PREFIX = {
     "de": "Älterer Datenstand: Ember liefert zuvor vorhandene Monatswerte nicht mehr. "
           "Zusammengehörige Monatsdaten wurden beibehalten (keine Null-Ersetzung): ",
 }
+YEARLY_RETAINED_PREFIX = {
+    "en": "Ember no longer reports Other renewables for this year. Previously reported "
+          "zeros for generation and share were retained for ",
+    "de": "Ember liefert keine Werte mehr für „Sonstige Erneuerbare“. "
+          "Die früher gemeldeten Nullwerte für Erzeugung und Anteil stammen aus dem Jahr ",
+}
 
 
 @lru_cache(maxsize=8)
@@ -63,10 +69,11 @@ def localize_payload(value: Any, language: str = "de") -> Any:
         return value
     result = {key: localize_payload(item, language) for key, item in value.items()}
     if value.get("issue_type") == "retained_source_gap" and isinstance(value.get("details"), str):
-        for prefix in RETAINED_DETAILS_PREFIX.values():
-            if value["details"].startswith(prefix):
-                result["details"] = RETAINED_DETAILS_PREFIX[language] + value["details"][len(prefix):]
-                break
+        for prefixes in (RETAINED_DETAILS_PREFIX, YEARLY_RETAINED_PREFIX):
+            for prefix in prefixes.values():
+                if value["details"].startswith(prefix):
+                    result["details"] = prefixes[language] + value["details"][len(prefix):]
+                    break
     for key in ("source", "source_label", "price_source_label"):
         if isinstance(result.get(key), str):
             result[key] = source_label(result[key], language)

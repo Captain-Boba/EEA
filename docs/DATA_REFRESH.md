@@ -191,7 +191,7 @@ not weaken that manual command.
 - Automatic publication must preserve every previously published observation
   key (country, source, series, metric, unit and period). Empty/partial source
   responses that remove keys are rejected even if HTTP/JSON parsing succeeded,
-  except for the narrowly defined Ember monthly component policy below.
+  except for the narrowly defined Ember retention policies below.
   Numerical revisions are allowed. Snapshots may advance their date but cannot
   lose series or move backwards. Eurostat core and supplement are checked as
   one group because core temporarily replaces supplement rows. Actual deletion
@@ -202,12 +202,24 @@ not weaken that manual command.
   Other months, countries and yearly data can update normally. Do not fill gaps
   with zero or splice old components into revised totals. This policy applies
   only after every Ember import succeeds, only while fresh generation components
-  remain for that month, and never to missing aggregate, demand, carbon or yearly
+  remain for that month, and never to missing aggregate, demand or carbon
   keys. Those losses, empty periods and request/normalization failures still abort.
-  The final global coverage guard remains mandatory after restoration.
+- For a **closed calendar year**, Ember may withdraw both previously observed
+  zero values for Other renewables (0 TWh and 0%). Keep exactly this pair only
+  if both keys disappear together, no other yearly generation keys are lost
+  for that country/year and fresh totals for generation and renewables plus
+  another component remain. Never invent zero for a new gap. Partial pairs,
+  non-zero losses and all other yearly losses remain blocking. This handles
+  the twelve UK observations withdrawn for 2020–2025. The final global coverage
+  guard remains mandatory after restoration.
+- The price CSV currently also includes Albania (ALB), Kosovo (XKX) and
+  Moldova (MDA). Preserve the raw CSV but exclude these non-catalog rows.
+  All 31 Atlas countries remain mandatory and unknown codes fail validation.
 - Retained observations carry `quality_status=retained_source_gap` in SQLite.
   The Ember result is `refreshed_with_retention`; its `retention` object lists
   missing series, missing/retained observation counts and each country/month.
+  The separate `yearly_retention` object records annual pairs. A complete
+  returning pair replaces the historical values and clears the flag.
   Summary/compare rows expose `retained_source_periods`, `retained_source_metrics`
   and a warning in `quality_issues`. YTD and yearly monthly-demand fallbacks
   propagate retention only to dependent metrics; independent yearly generation

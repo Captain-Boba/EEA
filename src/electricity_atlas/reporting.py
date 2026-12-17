@@ -111,10 +111,8 @@ def _cache_checks(connection: sqlite3.Connection, code: str, year: int) -> dict[
         for cache in caches:
             if cache["endpoint"] != "ember/" + endpoint:
                 continue
-            # Monthly API upper bounds are exclusive; yearly bounds are inclusive.
-            covered = (cache["start_date"] <= token < cache["end_date"] if row["granularity"] == "monthly"
-                       else cache["start_date"] <= token <= cache["end_date"])
-            if not covered:
+            # Ember includes the end month/year, just like EmberClient's cache filter.
+            if not cache["start_date"] <= token <= cache["end_date"]:
                 continue
             if cache["target"] != target:
                 if aggregate or not endpoint.startswith("electricity-generation/") or cache["target"] != EMBER_ISO3[code]:

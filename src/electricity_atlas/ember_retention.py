@@ -1,12 +1,15 @@
-"""Narrow scheduled-refresh policy for withdrawn monthly generation components.
+"""Narrow scheduled-refresh policies for withdrawn generation components.
 
 Keep a whole country/month of the three related Ember datasets, never splice an
 old component/share into revised totals. Empty periods, missing aggregates and
-losses in demand/carbon/yearly/other sources remain critical errors.
+losses in demand/carbon/other sources remain critical errors. For annual data
+only a withdrawn, previously observed zero pair for Other renewables is eligible.
 """
 from __future__ import annotations
 
 from collections import defaultdict
+from datetime import date
+from math import isfinite
 
 from .ember_importer import EMBER_SERIES_TO_METRIC
 
@@ -23,6 +26,59 @@ COLUMNS = (
 
 def _key(row):
     return tuple(row[name] for name in COLUMNS if name not in ("value", "quality_status"))
+
+
+def yearly_generation_baseline(connection):
+    periods = defaultdict(dict)
+    for row in connection.execute(
+        f"SELECT {','.join(COLUMNS)} FROM period_observation "
+        "WHERE source='ember' AND granularity='yearly' AND source_endpoint='electricity-generation/yearly'"
+    ):
+        period = (row["country_code"], row["period_start"], row["period_end"])
+        periods[period][row["source_series"], row["metric"], row["unit"]] = dict(row)
+    return periods
+
+
+def retain_yearly_zero_pairs(connection, before):
+    """Keep actual historic zeros only. Never infer zero from an absent series."""
+    after = yearly_generation_baseline(connection)
+    pair = {("Other renewables", "generation_other_renewables", "TWh"),
+            ("Other renewables", "share_of_generation_pct", "%")}
+    restore = []
+    periods = []
+    for period, previous in sorted(before.items()):
+        fresh = after.get(period, {})
+        missing = previous.keys() - fresh.keys()
+        if not missing:
+            continue
+        country, start, end = period
+        year = start[:4]
+        # A partial pair, renamed series, revised units or a missing aggregate
+        # must still fail the unchanged global coverage check.
+        if (missing != pair or start != f"{year}-01-01" or end != f"{year}-12-31"
+                or int(year) >= date.today().year
+                or any(previous[key]["value"] != 0 or previous[key]["quality_status"]
+                       not in ("observed", RETAINED_SOURCE_GAP) for key in pair)
+                or any(series.casefold() == "other renewables" or metric == "generation_other_renewables"
+                       for series, metric, _ in fresh)):
+            continue
+        observed = {metric for (_, metric, unit), row in fresh.items()
+                    if unit == "TWh" and row["quality_status"] == "observed" and isfinite(row["value"])}
+        if not ({"generation_total", "generation_renewables"} <= observed
+                and observed.intersection(EMBER_SERIES_TO_METRIC.values())):
+            continue
+        restore.extend(previous[key] for key in sorted(pair))
+        periods.append({"country_code": country, "period_start": start, "period_end": end,
+                        "missing_series": ["Other renewables"], "missing_observations": 2,
+                        "retained_observations": 2})
+    if restore:
+        connection.executemany(
+            f"INSERT INTO period_observation ({','.join(COLUMNS)}) VALUES ({','.join('?' for _ in COLUMNS)})",
+            [tuple(RETAINED_SOURCE_GAP if name == "quality_status" else row[name]
+                   for name in COLUMNS) for row in restore],
+        )
+    return {"quality_status": RETAINED_SOURCE_GAP, "missing_observations": len(restore),
+            "retained_observations": len(restore), "retained_periods": periods}
 
 
 def monthly_ember_baseline(connection):

@@ -7,7 +7,7 @@ from typing import Any, Iterable
 
 from .aggregation import period_bounds, renewable_share, reporting_period_status, weighted_mean
 from .ember_retention import RETAINED_SOURCE_GAP
-from .localization import RETAINED_DETAILS_PREFIX
+from .localization import RETAINED_DETAILS_PREFIX, YEARLY_RETAINED_PREFIX
 from .metrics import METRICS
 from .config import (
     COUNTRIES,
@@ -244,8 +244,9 @@ def aggregate_ember_country(
     if consumption_twh is None:
         consumption_twh = fallback_consumption
     quality_issues: list[dict[str, str]] = []
+    yearly = month is None and not is_current_ytd
     retained_periods = {row["period_start"][:7] for row in rows
-                        if row["quality_status"] == RETAINED_SOURCE_GAP}
+                        if not yearly and row["quality_status"] == RETAINED_SOURCE_GAP}
     retained_metrics = {metric["id"] for metric in METRICS
                         if EMBER_SOURCE_LABEL in metric["source"]} if retained_periods else set()
     if negative_residual_metrics:
@@ -446,6 +447,16 @@ def aggregate_ember_country(
             "issue_type": RETAINED_SOURCE_GAP,
             "severity": "warning",
             "details": RETAINED_DETAILS_PREFIX["en"] + ", ".join(sorted(retained_periods)) + ".",
+        })
+
+    if yearly and any(row["quality_status"] == RETAINED_SOURCE_GAP
+                      and row["metric"] == "generation_other_renewables" for row in rows):
+        retained_periods.add(str(year))
+        retained_metrics.update(("other_renewables_twh", "other_renewables_share_pct",
+                                 "other_renewables_per_capita_mwh"))
+        quality_issues.append({
+            "issue_type": RETAINED_SOURCE_GAP, "severity": "warning",
+            "details": YEARLY_RETAINED_PREFIX["en"] + str(year) + ".",
         })
 
     return {
