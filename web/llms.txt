@@ -84,9 +84,12 @@ https://ee-atlas.eu/api/summary?year=2025&month=7
 Use this endpoint for full rankings or calculations involving all Atlas countries. Inspect each row's `data_status` and `period_status`.
 
 `retained_source_periods` lists months (YYYY-MM) or years (YYYY) with data kept
-from an older Atlas snapshot after Ember withdrew a generation component.
+from an older Atlas snapshot after Ember or Eurostat withdrew observations.
 For yearly Other renewables, a previously reported zero pair (TWh and %) can
 be retained. This does not mark independent totals or other sources as stale.
+For UK GDP and GDP per capita (PPS) in 2015–2019, earlier Eurostat values
+may be retained when withdrawn. Indicators calculated with retained GDP
+also carry the warning; independent generation figures do not.
 `retained_source_metrics` identifies the affected public metric IDs, including
 derived values; `quality_issues` explains the limitation. These are older retained
 observations, not newly verified source values or zero-filled gaps. Independent

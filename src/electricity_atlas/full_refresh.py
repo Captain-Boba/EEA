@@ -15,7 +15,7 @@ from .ember_retention import (
     monthly_ember_baseline, retain_monthly_source_gaps,
     yearly_generation_baseline, retain_yearly_zero_pairs,
 )
-from .eurostat_importer import EurostatImporter
+from .eurostat_importer import EurostatImporter, retain_uk_gdp, uk_gdp_baseline
 from .eurostat_supplement import EurostatSupplementImporter
 from .hydro_importer import JrcHydroImporter
 from .price_importer import WholesalePriceImporter
@@ -293,18 +293,27 @@ def run_scheduled_refresh(
             # Core temporarily removes supplement rows: compare the combined group
             # only after both importers have completed, never halfway through.
             before_eurostat = observation_coverage(connection)
+            uk_gdp = uk_gdp_baseline(connection)
             critical("eurostat_core", lambda: EurostatImporter(connection).import_years(from_year, last_year))
             critical(
                 "eurostat_supplement",
                 lambda: EurostatSupplementImporter(connection).import_years(from_year, last_year),
             )
             try:
+                retained_gdp = retain_uk_gdp(connection, uk_gdp)
                 require_preserved_coverage(connection, before_eurostat)
             except ValueError as exc:
                 for name in ("eurostat_core", "eurostat_supplement"):
                     source_results[name] = {"status": "failed_critical", "error": safe_error(exc)}
                 raise ScheduledRefreshCriticalError(source_results, exc) from exc
             del before_eurostat
+            if retained_gdp:
+                source_results["eurostat_core"].update(
+                    status="refreshed_with_retention",
+                    retention={"quality_status": "retained_source_gap",
+                               "retained_observations": len(retained_gdp), "observations": retained_gdp},
+                )
+                logger.info("Refresh Eurostat: retained %d historical UK GDP values", len(retained_gdp))
 
             if energy_file is not None and power_file is not None and energy_file.is_file() and power_file.is_file():
                 source_results["battery_charts"] = _optional_candidate_source(

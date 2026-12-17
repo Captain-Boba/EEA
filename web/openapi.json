@@ -483,7 +483,7 @@
           "period": {"type": "string"},
           "period_status": {"type": "string"},
           "data_status": {"type": "string"},
-          "retained_source_periods": {"type": "array", "items": {"type": "string"}, "description": "Months (YYYY-MM) or years (YYYY) with observations retained from an older snapshot after an Ember source gap."},
+          "retained_source_periods": {"type": "array", "items": {"type": "string"}, "description": "Months (YYYY-MM) or years (YYYY) retained from an older snapshot after an Ember or Eurostat source gap."},
           "retained_source_metrics": {"type": "array", "items": {"type": "string"}, "description": "Public metric IDs depending on retained observations; not newly verified source values."},
           "quality_issues": {"type": "array", "items": {"type": "object"}}
         },

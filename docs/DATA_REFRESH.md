@@ -191,7 +191,7 @@ not weaken that manual command.
 - Automatic publication must preserve every previously published observation
   key (country, source, series, metric, unit and period). Empty/partial source
   responses that remove keys are rejected even if HTTP/JSON parsing succeeded,
-  except for the narrowly defined Ember retention policies below.
+  except for the narrowly defined Ember and Eurostat retention policies below.
   Numerical revisions are allowed. Snapshots may advance their date but cannot
   lose series or move backwards. Eurostat core and supplement are checked as
   one group because core temporarily replaces supplement rows. Actual deletion
@@ -212,6 +212,15 @@ not weaken that manual command.
   non-zero losses and all other yearly losses remain blocking. This handles
   the twelve UK observations withdrawn for 2020–2025. The final global coverage
   guard remains mandatory after restoration.
+- After both Eurostat imports, restore only previously published positive,
+  finite UK GDP (nama_10_gdp, billion EUR) and GDP per capita (nama_10_pc,
+  PPS/person) observations for 2015–2019 missing from the new data. A fresh
+  observation for the same dataset, unit and year in another country is
+  required. Never infer a value, overwrite a revision or extend the range.
+  The Eurostat core report lists these rows under `retention.observations`.
+  Their quality status is `retained_source_gap`; the corresponding metrics
+  and indicators using retained GDP carry a warning until fresh data returns.
+  All other missing Eurostat keys still block publication.
 - The price CSV currently also includes Albania (ALB), Kosovo (XKX) and
   Moldova (MDA). Preserve the raw CSV but exclude these non-catalog rows.
   All 31 Atlas countries remain mandatory and unknown codes fail validation.

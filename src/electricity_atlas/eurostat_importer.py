@@ -27,6 +27,49 @@ class EurostatImportError(RuntimeError):
     pass
 
 
+def uk_gdp_baseline(connection: sqlite3.Connection) -> list[tuple]:
+    """Only the ten published UK GDP keys withdrawn from the two Eurostat datasets."""
+    return connection.execute("""
+        SELECT period_start, period_end, source_endpoint, metric, value, unit
+        FROM period_observation
+        WHERE source='eurostat' AND country_code='UK' AND granularity='yearly'
+          AND source_series='' AND quality_status IN ('observed', 'retained_source_gap')
+          AND substr(period_start,1,4) IN ('2015','2016','2017','2018','2019')
+          AND period_start=substr(period_start,1,4)||'-01-01'
+          AND period_end=substr(period_start,1,4)||'-12-31'
+          AND (source_endpoint, metric, unit) IN (
+              ('eurostat/nama_10_gdp','gdp_current_billion_eur','billion EUR'),
+              ('eurostat/nama_10_pc','gdp_per_capita_pps','PPS/person'))
+        ORDER BY period_start, metric
+    """).fetchall()
+
+
+def retain_uk_gdp(connection: sqlite3.Connection, baseline: list[tuple]) -> list[dict]:
+    """Scheduled candidate only. A returning value wins, even if it is revised."""
+    retained = []
+    for start, end, endpoint, metric, value, unit in baseline:
+        if not math.isfinite(value) or value <= 0:
+            continue
+        # A missing dataset/year or a changed UK series is not a withdrawal.
+        inserted = connection.execute("""
+            INSERT INTO period_observation
+                (country_code,period_start,period_end,granularity,source,source_endpoint,
+                 source_series,metric,value,unit,quality_status)
+            SELECT 'UK',:start,:end,'yearly','eurostat',:endpoint,'',:metric,:value,:unit,'retained_source_gap'
+            WHERE NOT EXISTS (
+                SELECT 1 FROM period_observation WHERE country_code='UK' AND source='eurostat'
+                  AND granularity='yearly' AND period_start=:start AND metric=:metric)
+              AND EXISTS (
+                SELECT 1 FROM period_observation WHERE source='eurostat' AND country_code!='UK'
+                  AND granularity='yearly' AND period_start=:start AND period_end=:end
+                  AND source_endpoint=:endpoint AND source_series='' AND metric=:metric
+                  AND unit=:unit AND quality_status='observed')
+        """, dict(start=start, end=end, endpoint=endpoint, metric=metric, value=value, unit=unit))
+        if inserted.rowcount:
+            retained.append({"country_code": "UK", "period_start": start, "metric": metric})
+    return retained
+
+
 @dataclass(frozen=True)
 class EurostatDataset:
     code: str

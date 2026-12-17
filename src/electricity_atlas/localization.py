@@ -25,6 +25,10 @@ RETAINED_DETAILS_PREFIX = {
     "de": "Älterer Datenstand: Ember liefert zuvor vorhandene Monatswerte nicht mehr. "
           "Zusammengehörige Monatsdaten wurden beibehalten (keine Null-Ersetzung): ",
 }
+GDP_RETAINED_PREFIX = {
+    "en": "Eurostat no longer supplies these UK GDP values. Previous observations retained for ",
+    "de": "Eurostat liefert diese britischen BIP-Werte nicht mehr. Frühere Angaben bleiben erhalten für ",
+}
 YEARLY_RETAINED_PREFIX = {
     "en": "Ember no longer reports Other renewables for this year. Previously reported "
           "zeros for generation and share were retained for ",
@@ -69,7 +73,7 @@ def localize_payload(value: Any, language: str = "de") -> Any:
         return value
     result = {key: localize_payload(item, language) for key, item in value.items()}
     if value.get("issue_type") == "retained_source_gap" and isinstance(value.get("details"), str):
-        for prefixes in (RETAINED_DETAILS_PREFIX, YEARLY_RETAINED_PREFIX):
+        for prefixes in (RETAINED_DETAILS_PREFIX, YEARLY_RETAINED_PREFIX, GDP_RETAINED_PREFIX):
             for prefix in prefixes.values():
                 if value["details"].startswith(prefix):
                     result["details"] = prefixes[language] + value["details"][len(prefix):]

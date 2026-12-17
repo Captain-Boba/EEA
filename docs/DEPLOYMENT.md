@@ -273,7 +273,8 @@ detailed errors, source payloads, request URLs or secrets.
 For example, `last_run_status=success`, `publication=published` and
 `sources.jrc_storage=failed_optional` means the core candidate was published
 while JRC kept its previous data. `refreshed_with_retention` identifies Ember
-updates containing explicitly retained historical months or annual zero pairs. Inspect the local
+updates retaining historical months or annual zero pairs, or Eurostat core
+updates retaining historical UK GDP values. Inspect the local
 monthly report for the details. A successful month does not retry optional
 sources automatically. If `publication=not_published`, even `refreshed` source
 steps belong only to the rejected attempt, not the serving database.

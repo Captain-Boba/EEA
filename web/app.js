@@ -286,7 +286,7 @@ function leadingTableHeader(withSelection = false) {
 function tableCountry(row) {
   return `<button type="button" class="table-country profile-open" data-country-profile="${row.country_code}" aria-label="${escapeAttribute(t("Open the country profile for {{country}}", {country: row.country_name}))}">
     <img src="/assets/flags/${flagCode(row.country_code)}.svg" alt="" loading="lazy">
-    <span class="table-country-copy"><span class="country-name">${escapeHtml(row.country_name)}</span><small>${escapeHtml(row.country_code)}</small>${row.retained_source_periods?.length ? `<small title="${t("Some Ember metrics contain data retained due to a source gap. See the country profile for details.")}">${t("Ember: some older data retained")}</small>` : ""}</span>
+    <span class="table-country-copy"><span class="country-name">${escapeHtml(row.country_name)}</span><small>${escapeHtml(row.country_code)}</small>${row.retained_source_periods?.length ? `<small title="${t("Some metrics contain data retained due to a source gap. See the country profile for details.")}">${t("Some older data retained")}</small>` : ""}</span>
   </button>`;
 }
 
@@ -2220,7 +2220,7 @@ function renderRanking(index) {
     ? entries.filter(entry => entry.fallback.active).map(entry => `<span class="ranking-footnote-star" aria-hidden="true">*</span> ${escapeHtml(entry.fallback.text)}`)
     : [];
   entries.filter(entry => entry.country.values[index]?.quality_status === "retained_source_gap")
-    .forEach(entry => fallbackNotes.push(`${escapeHtml(entry.country.country_name)}: ${t("older data retained due to an Ember source gap.")}`));
+    .forEach(entry => fallbackNotes.push(`${escapeHtml(entry.country.country_name)}: ${t("older data retained due to a source gap.")}`));
   if (timeseriesData.atlas_average.values[index]?.quality_status === "retained_source_gap") {
     fallbackNotes.push(t("The Atlas average includes retained older data."));
   }
@@ -2269,7 +2269,7 @@ function retainedComparisonNotice(payload) {
   const averageAffected = payload.atlas_average.values.some(point => point.quality_status === "retained_source_gap");
   if (!affected.length && !averageAffected) return "";
   const subjects = [...affected, ...(averageAffected ? [t("Atlas average")] : [])];
-  return ` ${t("Note")}: ${subjects.join(", ")} ${t("include older data retained due to an Ember source gap (possibly also in the comparison baseline).")}`;
+  return ` ${t("Note")}: ${subjects.join(", ")} ${t("include older data retained due to a source gap (possibly also in the comparison baseline).")}`;
 }
 
 function buildComparisonCsv(payload) {

@@ -7,7 +7,7 @@ from typing import Any, Iterable
 
 from .aggregation import period_bounds, renewable_share, reporting_period_status, weighted_mean
 from .ember_retention import RETAINED_SOURCE_GAP
-from .localization import RETAINED_DETAILS_PREFIX, YEARLY_RETAINED_PREFIX
+from .localization import GDP_RETAINED_PREFIX, RETAINED_DETAILS_PREFIX, YEARLY_RETAINED_PREFIX
 from .metrics import METRICS
 from .config import (
     COUNTRIES,
@@ -308,16 +308,18 @@ def aggregate_ember_country(
     population = None
     gdp_current_billion_eur = None
     gdp_per_capita_pps = None
+    retained_gdp = set()
     if month is None:
-        socioeconomic = {
-            row["metric"]: row["value"]
-            for row in connection.execute(
-                """SELECT metric,value FROM period_observation
+        socioeconomic = {}
+        for row in connection.execute(
+                """SELECT metric,value,quality_status FROM period_observation
                    WHERE source=? AND country_code=? AND granularity='yearly'
                      AND period_start=? AND metric IN ('population','gdp_current_billion_eur','gdp_per_capita_pps')""",
                 (EUROSTAT_SOURCE_NAME, code, f"{year:04d}-01-01"),
-            )
-        }
+            ):
+            socioeconomic[row["metric"]] = row["value"]
+            if row["quality_status"] == RETAINED_SOURCE_GAP and row["metric"].startswith("gdp_"):
+                retained_gdp.add(row["metric"])
         population = socioeconomic.get("population")
         gdp_current_billion_eur = socioeconomic.get("gdp_current_billion_eur")
         gdp_per_capita_pps = socioeconomic.get("gdp_per_capita_pps")
@@ -457,6 +459,17 @@ def aggregate_ember_country(
         quality_issues.append({
             "issue_type": RETAINED_SOURCE_GAP, "severity": "warning",
             "details": YEARLY_RETAINED_PREFIX["en"] + str(year) + ".",
+        })
+
+    if retained_gdp:
+        retained_periods.add(str(year))
+        retained_metrics.update(retained_gdp)
+        if "gdp_current_billion_eur" in retained_gdp:
+            retained_metrics.update(("generation_gdp_intensity_kwh_eur", "consumption_gdp_intensity_kwh_eur",
+                                     "electricity_heat_emissions_gdp_t_million_eur"))
+        quality_issues.append({
+            "issue_type": RETAINED_SOURCE_GAP, "severity": "warning",
+            "details": GDP_RETAINED_PREFIX["en"] + str(year) + ".",
         })
 
     return {
