@@ -33,6 +33,39 @@ NODE = resolve_node()
 
 
 class DataExpansionUiTests(unittest.TestCase):
+    def test_summary_columns_period_rules_and_missing_values(self):
+        result = self.run_node(r'''
+global.document = {getElementById: () => ({addEventListener: () => {}})};
+global.window = {location: {href: "http://localhost/"}, matchMedia: () => ({matches: true})};
+global.history = {replaceState: () => {}};
+global.fetch = () => new Promise(() => {});
+const {summaryMetricIds, summaryAllowsRank, formatTableValue} = require("./web/app.js");
+const closed = [{period_status:"closed", wind_share_pct:0}, {period_status:"closed", wind_share_pct:null}];
+process.stdout.write(JSON.stringify({
+  annual: summaryMetricIds(false), monthly: summaryMetricIds(true),
+  closed: summaryAllowsRank(closed, "wind_share_pct"),
+  ytd: summaryAllowsRank([{period_status:"ytd", wind_share_pct:12}], "wind_share_pct"),
+  provisional: summaryAllowsRank([{period_status:"provisional_current_month", wind_share_pct:12}], "wind_share_pct"),
+  empty: summaryAllowsRank([], "wind_share_pct"),
+  missing: summaryAllowsRank([{period_status:"closed", wind_share_pct:null}], "wind_share_pct"),
+  zero: formatTableValue(0, "wind_share_pct"),
+  nullValue: formatTableValue(null, "wind_share_pct")
+}));
+''')
+        self.assertEqual(len(result["annual"]), 12)
+        self.assertEqual(len(result["monthly"]), 10)
+        for metric in ("wind_share_pct", "solar_share_pct"):
+            self.assertIn(metric, result["monthly"])
+        for metric in ("household_electricity_price_eur_mwh", "consumption_per_capita_mwh"):
+            self.assertIn(metric, result["annual"])
+            self.assertNotIn(metric, result["monthly"])
+        self.assertNotIn("decarbonization_rate_pct", result["annual"])
+        self.assertTrue(result["closed"])
+        for key in ("ytd", "provisional", "empty", "missing"):
+            self.assertFalse(result[key], key)
+        self.assertNotIn("missing", result["zero"])
+        self.assertIn("missing", result["nullValue"])
+
     def run_node(self, script):
         if NODE is None:
             self.fail("Node.js is required for JavaScript tests; set EEA_NODE or add node to PATH.")

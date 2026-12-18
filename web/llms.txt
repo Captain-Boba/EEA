@@ -83,6 +83,8 @@ https://ee-atlas.eu/api/summary?year=2025&month=7
 
 Use this endpoint for full rankings or calculations involving all Atlas countries. Inspect each row's `data_status` and `period_status`.
 
+For YTD and monthly Ember summaries, `generation_months` lists observed generation months as `YYYY-MM`. Different countries can have different or incomplete month lists. This field does not establish equal coverage of generation components, consumption or prices. Historical annual summaries return an empty list; this does not mean annual generation is missing. The main table does not assign ranks for YTD or provisional months. Household prices and per-capita consumption are annual-only table columns; missing values never fall back to another year.
+
 `retained_source_periods` lists months (YYYY-MM) or years (YYYY) with data kept
 from an older Atlas snapshot after Ember or Eurostat withdrew observations.
 For yearly Other renewables, a previously reported zero pair (TWh and %) can

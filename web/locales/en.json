@@ -1,4 +1,12 @@
 {
+  "No value for {{period}}": "No value for {{period}}",
+  "Generation months: {{months}}": "Generation months: {{months}}",
+  "Annual household price including taxes; consumption band 2,500–4,999 kWh/year. Not adjusted for purchasing power.": "Annual household price including taxes; consumption band 2,500–4,999 kWh/year. Not adjusted for purchasing power.",
+  "{{available}}/{{total}} countries · {{period}}": "{{available}}/{{total}} countries · {{period}}",
+  "{{period}} · Coverage and sources: hover over column headings or focus their buttons.": "{{period}} · Coverage and sources: hover over column headings or focus their buttons.",
+  "Household prices and consumption per capita are available in the annual view only.": "Household prices and consumption per capita are available in the annual view only.",
+  "YTD: country periods may differ. Values can be sorted, but ranks are not assigned. Generation months are shown with each country.": "YTD: country periods may differ. Values can be sorted, but ranks are not assigned. Generation months are shown with each country.",
+  "Current month: provisional values, no ranks.": "Current month: provisional values, no ranks.",
   "Metric": "Metric",
   "Generation": "Generation",
   "Consumption": "Consumption",

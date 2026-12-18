@@ -1,5 +1,35 @@
 # K4 – Vorschlag zur Erweiterung der Haupttabelle
 
+## Umsetzungsentscheidung vom 4. Oktober 2026
+
+Aus dem unten historisch dokumentierten Vier-Spalten-Vorschlag wurde das
+**Drei-Spalten-Paket Windanteil, Solaranteil und Haushaltsstrompreis** umgesetzt.
+Der CO₂-Intensitätsrückgang bleibt zurückgestellt. Die Jahrestabelle hat damit
+zwölf Kennzahlen; die Monatsansicht zehn, ohne Haushaltsstrompreis und
+Pro-Kopf-Verbrauch. Sortierung, Top 10/alle Länder, Vergleichsauswahl und
+Kartenaufrufe bleiben erhalten.
+
+Abdeckung und Quelle sind an den Spaltenüberschriften verfügbar; fehlende
+Werte bleiben `—` und erhalten beim Sortieren nach dieser Kennzahl keinen Rang.
+Ein laufendes Jahr oder ein vorläufiger Monat erhält grundsätzlich keine
+Rangnummern. Die YTD-Anzeige nennt tatsächlich beobachtete Erzeugungsmonate
+pro Land. Das zusätzliche API-Feld `generation_months` enthält dafür eine
+Liste `YYYY-MM`, keine Behauptung vollständiger Strommix-, Verbrauchs- oder
+Preisabdeckung. Historische Jahreswerte liefern eine leere Liste, nicht zwölf
+aus einem Jahreswert abgeleitete Monate.
+
+Der Abgleich am 18. Dezember 2026 mit der veröffentlichten Railway-Datenbank
+bestätigt für 2025 Wind/Solar 31/31 und Haushaltsstrompreis 29/31 (CH/UK fehlen).
+Die frühere Solarlücke für Serbien im Juli 2025 ist inzwischen geschlossen.
+Der Browsertest vergleicht die Monatswerte deshalb mit den tatsächlich
+gelieferten Daten. Haushaltsstrompreise werden ohne zweite Einheitenumrechnung
+angezeigt (Deutschland 2025: 38,52 ct/kWh).
+
+Browserprüfung: `PYTHONPATH=src python scripts/check_summary_browser.py --artifacts <temporärer-Ordner>`.
+Sie nutzt die Atlas-Datenbank lesend und eine temporäre Community-Datei.
+
+## Ursprüngliche Entscheidungsvorlage (historisch)
+
 **Entscheidungsvorschlag:** Vier zusätzliche Kennzahlen aufnehmen: Windanteil, Solaranteil, Haushaltsstrompreis und Rückgang der CO₂-Intensität gegenüber dem Vorjahr. Damit wächst die Jahresansicht von neun auf **13 Kennzahlenspalten**. In der Monatsansicht kommen nur Wind und Solar hinzu. **2025 ist die empfohlene Vergleichsbasis** für die Entscheidung; ältere Jahre bleiben mit ihren tatsächlichen Lücken nutzbar. Keine automatische Übernahme älterer Werte in ein gewähltes Jahr.
 
 ## 1. Grundlage und belastbare Abdeckung

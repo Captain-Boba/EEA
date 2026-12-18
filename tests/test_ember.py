@@ -503,11 +503,21 @@ class EmberImportAndAggregationTests(unittest.TestCase):
         result = aggregate_country(self.connection, "DE", year, source="ember")
 
         self.assertEqual(result["period_status"], "ytd")
+        self.assertEqual(result["generation_months"], [f"{year}-01", f"{year}-02"])
         self.assertEqual(result["generation_twh"], 40.0)
         self.assertEqual(result["consumption_twh"], 60.0)
         self.assertEqual(result["carbon_intensity_gco2eq_kwh"], 175.0)
         self.assertEqual(result["data_status"], "partial")
         self.assertEqual(result["quality_issues"][0]["issue_type"], "current_year_derived_from_monthly")
+
+        # Preserve actual observed months, not a fabricated contiguous range.
+        self.connection.execute("DELETE FROM period_observation WHERE period_start = ?", (f"{year}-01-01",))
+        result = aggregate_country(self.connection, "DE", year, source="ember")
+        self.assertEqual(result["generation_months"], [f"{year}-02"])
+        monthly = aggregate_country(self.connection, "DE", year, month=2, source="ember")
+        self.assertEqual(monthly["generation_months"], [f"{year}-02"])
+        historical = aggregate_country(self.connection, "DE", year - 1, source="ember")
+        self.assertEqual(historical["generation_months"], [])
 
 
 class EmberCliTests(unittest.TestCase):

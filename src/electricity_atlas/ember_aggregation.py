@@ -479,6 +479,8 @@ def aggregate_ember_country(
         "country_name": COUNTRIES[code].name,
         "period": f"{year:04d}-{month:02d}" if month else str(year),
         "period_status": reporting_period_status(year, month, today=current),
+        # Observed generation months, not a claim of complete mix coverage.
+        "generation_months": sorted(key[:7] for key in monthly_generation) if is_current_ytd or month is not None else [],
         "source": EMBER_SOURCE_NAME,
         "source_label": EMBER_SOURCE_LABEL,
         "generation_twh": generation_twh,

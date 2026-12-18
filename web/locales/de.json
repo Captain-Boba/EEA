@@ -1,4 +1,12 @@
 {
+  "No value for {{period}}": "Kein Wert für {{period}}",
+  "Generation months: {{months}}": "Erzeugungsmonate: {{months}}",
+  "Annual household price including taxes; consumption band 2,500–4,999 kWh/year. Not adjusted for purchasing power.": "Jährlicher Haushaltsstrompreis inklusive Steuern; Verbrauchsband 2.500–4.999 kWh/Jahr. Nicht kaufkraftbereinigt.",
+  "{{available}}/{{total}} countries · {{period}}": "{{available}}/{{total}} Länder · {{period}}",
+  "{{period}} · Coverage and sources: hover over column headings or focus their buttons.": "{{period}} · Abdeckung und Quellen: Hinweise an den Spaltenüberschriften.",
+  "Household prices and consumption per capita are available in the annual view only.": "Haushaltsstrompreise und Pro-Kopf-Verbrauch sind nur in der Jahresansicht verfügbar.",
+  "YTD: country periods may differ. Values can be sorted, but ranks are not assigned. Generation months are shown with each country.": "Laufendes Jahr: Länderzeiträume können abweichen. Sortierung ohne Rangvergabe; Erzeugungsmonate stehen beim Land.",
+  "Current month: provisional values, no ranks.": "Laufender Monat: vorläufige Werte, keine Rangvergabe.",
   "Metric": "Kennzahl",
   "Generation": "Erzeugung",
   "Consumption": "Verbrauch",

@@ -482,6 +482,7 @@
           "source": {"type": "string"},
           "period": {"type": "string"},
           "period_status": {"type": "string"},
+          "generation_months": {"type": "array", "items": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}$"}, "description": "Observed generation months for monthly or YTD Ember summaries. May differ by country and does not establish complete or aligned coverage of mix components, demand or prices. Empty for historical annual summaries; not a missing-value indicator."},
           "data_status": {"type": "string"},
           "retained_source_periods": {"type": "array", "items": {"type": "string"}, "description": "Months (YYYY-MM) or years (YYYY) retained from an older snapshot after an Ember or Eurostat source gap."},
           "retained_source_metrics": {"type": "array", "items": {"type": "string"}, "description": "Public metric IDs depending on retained observations; not newly verified source values."},
@@ -511,8 +512,8 @@
         "properties": {
           "last_run_status": {"type": "string", "enum": ["not_run", "unreadable_report", "running", "success", "failed"]},
           "target_month": {"type": "string", "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"},
-          "completed_at": {"type": "string", "format": "date-time"},
           "started_at": {"type": "string", "format": "date-time"},
+          "completed_at": {"type": "string", "format": "date-time"},
           "next_attempt_at": {"type": "string", "format": "date-time"},
           "publication": {"type": "string", "enum": ["published", "not_published", "unknown"]},
           "sources": {

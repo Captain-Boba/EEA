@@ -337,6 +337,7 @@ class MetricCatalogTests(unittest.TestCase):
         self.assertEqual(table_ids, {
             "generation_twh", "consumption_twh", "consumption_per_capita_mwh",
             "renewable_share_pct", "fossil_share_pct", "nuclear_share_pct",
+            "wind_share_pct", "solar_share_pct", "household_electricity_price_eur_mwh",
             "net_import_share_pct", "carbon_intensity_gco2eq_kwh", "price_avg_eur_mwh",
         })
         per_capita = next(metric for metric in catalog if metric["id"] == "consumption_per_capita_mwh")

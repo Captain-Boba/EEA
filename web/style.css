@@ -1632,6 +1632,29 @@ html.table-disclosure-updating body * {
 .table-card .sort-column-active { background: rgba(255,255,255,.095); }
 .table-card col.table-rank-col { width: 3.4rem; }
 .table-card col.table-country-col { width: 16rem; }
+#summary-table col.table-country-col { width: 12rem; }
+#summary-table th, #summary-table td { padding-left: .35rem; padding-right: .35rem; }
+.summary-period { display: block; color: var(--muted); font-size: .68rem; font-weight: 400; margin-top: .25rem; }
+#summary-table .table-header-actions { display: grid; grid-template-columns: .85rem minmax(0, 1fr) .85rem; gap: .08rem; }
+#summary-table .sort-indicator { width: .85rem; min-width: .85rem; }
+#summary-table .map-column-action { min-width: 0; padding-inline: .1rem; letter-spacing: 0; white-space: nowrap; }
+#summary-table thead th { vertical-align: bottom; }
+#summary-table .sort-action { padding-inline: .05rem; grid-template-columns: minmax(0, 1fr); }
+#summary-table .table-header-copy { grid-template-columns: minmax(0, 1fr); }
+#summary-table .sort-label { font-size: clamp(.8rem, .7vw, .92rem); }
+#summary-table .unit { font-size: .7rem; overflow-wrap: normal; }
+@media (max-width: 1440px) {
+  #summary-table thead th { padding-inline: .125rem; }
+  #summary-table .sort-label { font-size: .76rem; letter-spacing: -.025em; }
+}
+/* The curated table needs more room than the central wallpaper corridor. */
+@media (min-width: 1500px) {
+  #summary-section {
+    width: min(calc(100% + 28rem), 115.5rem);
+    margin-inline: calc((100% - min(calc(100% + 28rem), 115.5rem)) / 2);
+  }
+  #summary-table col.table-country-col { width: 16rem; }
+}
 
 @keyframes table-row-enter {
   from { opacity: 0; transform: translateY(-7px); }

@@ -4,11 +4,14 @@ const TABLE_METRIC_IDS = [
   "consumption_twh",
   "consumption_per_capita_mwh",
   "renewable_share_pct",
+  "wind_share_pct",
+  "solar_share_pct",
   "fossil_share_pct",
   "nuclear_share_pct",
   "net_import_share_pct",
   "carbon_intensity_gco2eq_kwh",
   "price_avg_eur_mwh",
+  "household_electricity_price_eur_mwh",
 ];
 const STORAGE_METRIC_IDS = [
   "battery_energy_gwh",
@@ -227,7 +230,7 @@ function escapeAttribute(value) {
   return escapeHtml(value);
 }
 
-function metricHeader(id, activeKey, direction, allowMap = true) {
+function metricHeader(id, activeKey, direction, allowMap = true, description = "") {
   const metric = metricDefinition(id);
   const activeSort = activeKey === id;
   const ariaSort = activeSort ? ` aria-sort="${direction > 0 ? "ascending" : "descending"}"` : "";
@@ -236,7 +239,8 @@ function metricHeader(id, activeKey, direction, allowMap = true) {
   // their middle line here would turn several columns into just "Anteil".
   const label = tableHeaderText((metric.label || metric.label_de));
   const unitLabel = tableHeaderText(metric.unit);
-  const unit = unitLabel ? `<span class="unit">${escapeHtml(unitLabel)}</span>` : "";
+  const unitText = description ? escapeHtml(unitLabel).replaceAll("/", "/<wbr>") : escapeHtml(unitLabel);
+  const unit = unitLabel ? `<span class="unit">${unitText}</span>` : "";
   const mapAction = allowMap && metric.map
     ? `<button type="button" class="map-column-action${mapMetricId === id ? " active" : ""}" data-map-metric="${id}" aria-label="${escapeAttribute(t("Show {{label}} on the map", {label}))}">${t("Map")}</button>`
     : "";
@@ -244,7 +248,7 @@ function metricHeader(id, activeKey, direction, allowMap = true) {
   const ascending = `<button type="button" class="sort-indicator${activeSort && direction > 0 ? " active" : ""}" data-sort-key="${id}" data-sort-direction="1" aria-label="${escapeAttribute(t("Sort {{label}} ascending", {label}))}" aria-pressed="${activeSort && direction > 0}">↑</button>`;
   const headerActions = `<span class="table-header-actions">${descending}${mapAction}${ascending}</span>`;
   return `<th scope="col" data-key="${id}"${ariaSort} class="${activeSort ? "sort-column-active" : ""}">
-    <button type="button" class="sort-action" data-sort-key="${id}" aria-label="${escapeAttribute(t("Sort {{label}}", {label}))}">
+    <button type="button" class="sort-action" data-sort-key="${id}" title="${escapeAttribute(description)}" aria-label="${escapeAttribute(t("Sort {{label}}", {label}) + (description ? ` · ${description}` : ""))}">
       <span class="table-header-copy"><span class="sort-label">${escapeHtml(label)}</span>${unit}</span>
     </button>
     ${headerActions}
@@ -426,9 +430,42 @@ function bindMapColumnActions(scope) {
   }));
 }
 
+function summaryMetricIds(monthly) {
+  return TABLE_METRIC_IDS.filter(id => !monthly || !["consumption_per_capita_mwh", "household_electricity_price_eur_mwh"].includes(id));
+}
+
+function summaryAllowsRank(rows, key) {
+  // A running year's country windows are not necessarily comparable. Sorting
+  // remains useful, but must not imply a like-for-like country ranking.
+  return rows.length > 0 && rows.every(row => row.period_status === "closed")
+    && rows.some(row => Number.isFinite(row[key]));
+}
+
+function summaryCellDescription(row, id) {
+  const metric = metricDefinition(id);
+  const missing = row[id] == null ? t("No value for {{period}}", {period: row.period}) : row.period;
+  const household = id === "household_electricity_price_eur_mwh"
+    ? t("Annual household price including taxes; consumption band 2,500–4,999 kWh/year. Not adjusted for purchasing power.") : "";
+  return [missing, metric.source, household,
+    row.retained_source_metrics?.includes(id) ? t("Some older data retained") : ""].filter(Boolean).join(" · ");
+}
+
 function renderHead() {
+  const monthly = data[0]?.period?.length === 7;
+  const ids = summaryMetricIds(monthly);
+  if (!ids.includes(sortKey)) { sortKey = "generation_twh"; sortDirection = -1; }
+  $("summary-metric-cols").span = ids.length;
   $("summary-head").innerHTML = leadingTableHeader(true)
-    + TABLE_METRIC_IDS.map(id => metricHeader(id, sortKey, sortDirection, true)).join("");
+    + ids.map(id => metricHeader(id, sortKey, sortDirection, true,
+      [t("{{available}}/{{total}} countries · {{period}}", {available: data.filter(row => Number.isFinite(row[id])).length, total: data.length, period: data[0]?.period || "—"}),
+        metricDefinition(id).source,
+        id === "household_electricity_price_eur_mwh" ? t("Annual household price including taxes; consumption band 2,500–4,999 kWh/year. Not adjusted for purchasing power.") : ""].filter(Boolean).join(" · ")
+    )).join("");
+  const notes = [t("{{period}} · Coverage and sources: hover over column headings or focus their buttons.", {period: data[0]?.period || "—"})];
+  if (monthly) notes.push(t("Household prices and consumption per capita are available in the annual view only."));
+  if (data.some(row => row.period_status === "ytd")) notes.push(t("YTD: country periods may differ. Values can be sorted, but ranks are not assigned. Generation months are shown with each country."));
+  else if (data.some(row => row.period_status === "provisional_current_month")) notes.push(t("Current month: provisional values, no ranks."));
+  $("summary-note").textContent = notes.join(" ");
   bindSort("#summary-head .sort-action", key => {
     if (sortKey === key) sortDirection *= -1;
     else { sortKey = key; sortDirection = -1; }
@@ -447,13 +484,15 @@ function render() {
   const previousPositions = rowPositions("#summary-body [data-country-row]");
   renderHead();
   const sorted = sortRows(data, sortKey, sortDirection);
+  const showRanks = summaryAllowsRank(data, sortKey);
+  const ids = summaryMetricIds(data[0]?.period?.length === 7);
   const visibleRows = summaryExpanded ? sorted : sorted.slice(0, TABLE_PREVIEW_LIMIT);
   $("summary-body").innerHTML = visibleRows.map((row, index) => {
     const isSelected = selected.has(row.country_code);
     return `<tr data-country-row="${row.country_code}" style="--row-index:${index}">
-    <td class="selection-cell${isSelected ? " is-selected" : ""}"><button type="button" class="table-rank selection-toggle${isSelected ? " is-selected" : ""}" aria-label="${escapeAttribute(isSelected ? t("Deselect {{country}}", {country: row.country_name}) : t("Select {{country}}", {country: row.country_name}))}" aria-pressed="${isSelected}" data-country="${row.country_code}">${index + 1}</button></td>
-    <th scope="row">${tableCountry(row)}</th>
-    ${TABLE_METRIC_IDS.map(id => `<td data-metric="${id}" class="${sortKey === id ? "sort-column-active" : ""}">${formatTableValue(row[id], id)}</td>`).join("")}
+    <td class="selection-cell${isSelected ? " is-selected" : ""}"><button type="button" class="table-rank selection-toggle${isSelected ? " is-selected" : ""}" aria-label="${escapeAttribute(isSelected ? t("Deselect {{country}}", {country: row.country_name}) : t("Select {{country}}", {country: row.country_name}))}" aria-pressed="${isSelected}" data-country="${row.country_code}">${showRanks && Number.isFinite(row[sortKey]) ? index + 1 : "—"}</button></td>
+    <th scope="row">${tableCountry(row)}${row.period_status === "ytd" ? `<small class="summary-period" title="${escapeAttribute(t("Generation months: {{months}}", {months: row.generation_months?.join(", ") || "—"}))}">${t("Generation")}: ${escapeHtml(row.generation_months?.map(month => month.slice(5)).join(", ") || "—")} · ${escapeHtml(row.period)}</small>` : ""}</th>
+    ${ids.map(id => `<td data-metric="${id}" title="${escapeAttribute(summaryCellDescription(row, id))}" class="${sortKey === id ? "sort-column-active" : ""}">${formatTableValue(row[id], id)}</td>`).join("")}
   </tr>`;
   }).join("");
   updateTableDisclosure("summary", summaryExpanded, sorted.length);
@@ -2290,6 +2329,9 @@ function buildComparisonCsv(payload) {
 
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
+    summaryMetricIds,
+    summaryAllowsRank,
+    summaryCellDescription,
     assignCountryColors,
     buildComparisonCsv,
     retainedComparisonNotice,

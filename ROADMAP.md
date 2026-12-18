@@ -53,15 +53,16 @@ Der operative Weg bis zur Veröffentlichung mit Abnahme-Gates steht in [BETA_ROA
 
 **Abnahme:** `https://ee-atlas.eu`, Healthcheck, Kernnavigation, Exporte und öffentliche Abstimmung funktionieren über die endgültige Domain; CI ist auf dem finalen Release-Commit grün und der Release enthält ausschließlich die vorgesehenen Artefakte.
 
-### 3. Haupttabelle fachlich erweitern
+### 3. Haupttabelle fachlich erweitern – umgesetzt und am 18. Dezember 2026 geprüft
 
-- Die verfügbare Desktopbreite mit weiteren, bewusst ausgewählten Kennzahlen nutzen.
-- Vor der Umsetzung eine feste Spaltenauswahl beschließen. Die Haupttabelle bleibt ein kuratierter Überblick; Karte und Zeitvergleich bieten weiterhin den vollständigen jeweils geeigneten Kennzahlenkatalog.
-- Kandidaten nach Informationsgewinn auswählen, nicht nach bloßer Datenverfügbarkeit. Insbesondere Doppelungen zwischen absoluten Werten, Anteilen und stark korrelierten Größen vermeiden.
+- Beschlossen und lokal umgesetzt: Windanteil, Solaranteil und Haushaltsstrompreis. Die Jahrestabelle enthält zwölf Kennzahlen; die von K4 zusätzlich vorgeschlagene CO₂-Intensitätsveränderung bleibt zurückgestellt. Begründung und zeitliche Regeln stehen in [MAIN_TABLE_PROPOSAL.md](docs/MAIN_TABLE_PROPOSAL.md).
+- Die Monatsansicht zeigt zehn Kennzahlen: Haushaltsstrompreis und Pro-Kopf-Verbrauch sind jährlich und werden dort ausgeblendet. Fehlende Werte bleiben `—`, ohne Rückgriff auf ein anderes Jahr oder Rangvergabe für einen fehlenden Sortierwert.
+- Die Spaltenüberschriften bieten Abdeckung, Zeitraum und Quelle. Haushaltsstrompreise bleiben in ct/kWh inklusive Steuern für das Verbrauchsband 2.500–4.999 kWh/Jahr, ohne Kaufkraftbereinigung.
+- Laufende Jahre und vorläufige Monate bleiben sortierbar, erhalten aber keine Rangnummern. Beobachtete Erzeugungsmonate stehen bei YTD-Ländern; sie sind kein Beleg für vollständige oder identische Zeitabdeckung aller Kennzahlen.
 - Bestehende Funktionen bewahren: sticky Tabellenkopf unter der globalen Steuerleiste, zentrierte Spalten, Top-10-/Gesamtansicht, sortierabhängige Ränge, Vergleichsauswahl, Kartenaufruf und einheitliche Nachkommastellen einschließlich nachgestellter Nullen.
 - In der Speichertabelle bleibt die Reihenfolge Speicherenergie, Entladeleistung, äquivalente Entladedauer – jeweils zuerst Batterie, danach Pumpspeicher.
 
-**Abnahme:** Die zusätzliche Spaltenauswahl ist fachlich dokumentiert und nutzt große Bildschirme besser, ohne die Tabelle zu einer unlesbaren Vollansicht aller Kennzahlen zu machen.
+**Abnahme:** Lokale DE/EN-Browserprüfung mit einer Kopie der veröffentlichten Railway-Datenbank: Spalten, Sortierung, Kartenaufrufe, Jahres-/Monatsregeln und Darstellung bei 1280–2560 Pixeln. Die fachliche und visuelle Nutzerabnahme steht noch aus. Nächster offener Produktpunkt ist der Quartettvergleich.
 
 ### 4. Quartettvergleich auf Basis der Ländersteckbriefe ergänzen
 
