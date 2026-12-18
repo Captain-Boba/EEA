@@ -1,6 +1,7 @@
 __pycache__/
 *.py[cod]
 .venv/
+/debug.log
 .env
 .env.*
 !.env.example
