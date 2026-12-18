@@ -105,10 +105,10 @@ process.stdout.write(JSON.stringify({csv: buildComparisonCsv(payload), uk: flagC
         self.assertIn("{includeMetricHeading: false}", app)
         self.assertNotIn('exportText(root, 108, 86, labels.topic, {class: "export-subtitle"});', app)
 
-    def test_live_ranking_units_are_centered_below_the_value(self):
-        style = (ROOT / "web" / "style.css").read_text(encoding="utf-8")
-        self.assertIn(".ranking-value {\n  justify-items: center;", style)
-        self.assertIn("text-align: center;", style)
+    def test_live_ranking_matches_line_color(self):
+        app = APP_PATH.read_text(encoding="utf-8")
+        self.assertIn('--series:${chartColor(entry.country.country_code, entry.countryIndex)}', app)
+        self.assertIn('var(--series)', (ROOT / "web/style.css").read_text(encoding="utf-8"))
 
     def test_default_comparison_uses_the_ten_year_preset(self):
         app = APP_PATH.read_text(encoding="utf-8")
@@ -333,24 +333,20 @@ process.stdout.write(JSON.stringify({
         self.assertEqual(result["completeEnd"], "2026-06")
         self.assertEqual(result["completeIndex"], 0)
 
-    def test_flag_colors_are_preferred_without_conflicts_and_monthly_change_uses_range_start_year(self):
+    def test_chart_palette_is_distinct_and_monthly_change_uses_range_start_year(self):
         script = r'''
 global.document = {getElementById: () => ({addEventListener: () => {}})};
 global.window = {location: {href: "http://localhost/"}, matchMedia: () => ({matches: true})};
 global.history = {replaceState: () => {}};
 global.fetch = () => new Promise(() => {});
 global.URLSearchParams = URLSearchParams;
-const {assignCountryColors, chartIndexFromClientX, colorDistance, extractFlagColors, comparisonBaselinePoint, rankingFallbackDetails, relativeBaselineChange} = require("./web/app.js");
-const candidates = new Map([
-  ["DE", extractFlagColors('<path fill="#fc0"/><path fill="#000001"/><path fill="red"/>')],
-  ["ES", extractFlagColors('<path fill="#aa151b"/><path fill="#f1bf00"/>')],
-  ["FR", extractFlagColors('<path fill="#fff"/><path fill="#000091"/><path fill="#e1000f"/>')],
-  ["UK", extractFlagColors('<path fill="#012169"/><path fill="#fff"/><path fill="#c8102e"/>')],
-]);
-const colors = assignCountryColors(["DE", "ES", "FR", "UK"], candidates);
-const tenCodes = Array.from({length: 10}, (_, index) => `C${index}`);
-const conflicting = new Map(tenCodes.map(code => [code, ["#ff0000", "#f90008"]]));
-const tenColors = [...assignCountryColors(tenCodes, conflicting).values()];
+const {assignCountryColors, chartIndexFromClientX, comparisonBaselinePoint, rankingFallbackDetails, relativeBaselineChange} = require("./web/app.js");
+const colors = assignCountryColors(["FR", "DE", "ES", "UK"]);
+const tenColors = [...assignCountryColors(Array.from({length: 10}, (_, index) => "C" + index)).values()];
+function colorDistance(a,b) {
+  const rgb = color => color.slice(1).match(/../g).map(pair=>parseInt(pair,16));
+  return Math.hypot(...rgb(a).map((value,index)=>value-rgb(b)[index]));
+}
 const minimumDistance = Math.min(...tenColors.flatMap((color, index) => tenColors.slice(index + 1).map(other => colorDistance(color, other))));
 const monthly = {
   country_code: "DE",
@@ -392,8 +388,8 @@ process.stdout.write(JSON.stringify({
 }));
 '''
         result = self.run_node(script)
-        self.assertEqual(result["colors"]["DE"], "#ffcc00")
-        self.assertEqual(result["colors"]["FR"], "#4090ff")
+        self.assertEqual(result["colors"]["DE"], "#65bdff")
+        self.assertEqual(result["colors"]["FR"], "#ffcc59")
         self.assertEqual(result["unique"], 4)
         self.assertEqual(result["tenUnique"], 10)
         self.assertGreaterEqual(result["minimumDistance"], 96)

@@ -30,7 +30,9 @@ def check(db: Path, artifacts: Path) -> None:
                 browser = p.chromium.launch(headless=True, env={**os.environ,
                     "CHROME_LOG_FILE": str((artifacts / "chromium.log").resolve())})
                 context = browser.new_context(viewport={"width": 1920, "height": 1080}, reduced_motion="reduce")
-                context.route("https://**/*", lambda route: route.abort())
+                # Keep the real gallery layout, but never download third-party photos.
+                context.route("https://**/*", lambda route: route.fulfill(content_type="image/svg+xml",
+                    body='<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90"><rect width="160" height="90" fill="#164563"/></svg>'))
                 page = context.new_page()
                 errors = []
                 page.on("pageerror", lambda error: errors.append(str(error)))
@@ -52,13 +54,18 @@ def check(db: Path, artifacts: Path) -> None:
                 period(2025)
                 assert page.locator("#summary-head th").count() == 13  # leading header spans rank + country
                 assert page.locator("#summary-body tr").count() == 10
+                assert page.locator("#summary-body tr").first.evaluate("row=>row.style.getPropertyValue('--bar')") == "100%"
+                initial_bars = page.locator("#summary-body tr").evaluate_all("rows=>rows.map(row=>row.style.getPropertyValue('--bar'))")
                 page.locator("#summary-toggle").click()
                 assert page.locator("#summary-body tr").count() == 31
+                assert page.locator("#summary-body tr").evaluate_all("rows=>rows.slice(0,10).map(row=>row.style.getPropertyValue('--bar'))") == initial_bars
                 page.wait_for_function("!document.querySelector('#summary-table-region.table-disclosure-animating')")
                 household = 'household_electricity_price_eur_mwh'
                 for metric in ('wind_share_pct', 'solar_share_pct', household):
-                    for direction in ('1', '-1'):
-                        page.locator(f'#summary-head [data-sort-key="{metric}"][data-sort-direction="{direction}"]').click()
+                    for direction in ('-1', '1'):
+                        page.locator(f'#summary-head [data-sort-key="{metric}"]').click()
+                        assert page.locator(f'#summary-head [data-key="{metric}"]').get_attribute("aria-sort") == (
+                            "descending" if direction == "-1" else "ascending")
                         assert page.evaluate("""([key,direction]) => {
                             const actual=[...document.querySelectorAll('#summary-body tr')].map(row=>row.dataset.countryRow);
                             return JSON.stringify(actual)===JSON.stringify(sortRows(data,key,Number(direction)).map(row=>row.country_code));
@@ -74,6 +81,13 @@ def check(db: Path, artifacts: Path) -> None:
                 assert page.locator(f'[data-country-row="DE"] [data-metric="{household}"]').inner_text() == f'{de_value:.2f}'.replace('.', ',')
                 print(f"PASS annual: 12 metrics, 31 countries, household DE {de_value:.2f} ct/kWh, missing: {missing}", flush=True)
 
+                assert page.locator('#summary-groups th').all_text_contents()[1:] == [
+                    'Strombilanz', 'Strommix', 'Handel', 'Emissionen', 'Strompreis']
+                page.locator('[data-info-target="summary-sources"]').click()
+                assert page.locator('#summary-coverage dd').count() == 12
+                assert page.locator('#summary-sources').is_visible()
+                page.keyboard.press("Escape")
+                assert not page.locator('#summary-sources').is_visible()
                 for lang in ('de', 'en'):
                     if lang == 'en':
                         page.locator('[data-language="en"]').click()
@@ -89,8 +103,8 @@ def check(db: Path, artifacts: Path) -> None:
                         overflow = page.locator('#summary-table').evaluate("""table => [...table.querySelectorAll('th,td')].filter(cell=>
                             cell.scrollWidth>cell.clientWidth+1).map(cell=>cell.textContent)""")
                         assert not overflow, (width, lang, overflow)
-                        buttons = page.locator('#summary-table .map-column-action').evaluate_all("buttons=>buttons.map(button=>({text:button.textContent,width:button.clientWidth,scroll:button.scrollWidth,padding:getComputedStyle(button).padding,font:getComputedStyle(button).font}))")
-                        assert all(button['scroll'] <= button['width'] + 1 for button in buttons), (width, lang, buttons)
+                        assert page.locator('#summary-map option:not([disabled])').count() == 12
+                        assert page.locator('#summary-head .sort-action').count() == 12
                         alignment = page.evaluate("""() => {
                             const heads=[...document.querySelectorAll('#summary-head th')];
                             const cells=[...document.querySelector('#summary-body tr').children];
@@ -98,6 +112,37 @@ def check(db: Path, artifacts: Path) -> None:
                         }""")
                         assert alignment, (width, lang, page.evaluate("[...document.querySelectorAll('#summary-head th')].map(el=>el.getBoundingClientRect().x)"), page.evaluate("[...document.querySelector('#summary-body tr').children].map(el=>el.getBoundingClientRect().x)"))
                         page.screenshot(path=str(artifacts / f'summary-{lang}-{width}.png'), animations="disabled")
+                    full_width = page.locator('#summary-section').bounding_box()['width']
+                    page.locator('#europe-overload').click()
+                    page.wait_for_selector('.wallpaper-panel.is-loaded')
+                    previous_width = 0
+                    for width in (1280, 1366, 1499, 1500, 1536, 1920, 2199, 2200, 2327, 2560):
+                        page.set_viewport_size({"width": width, "height": round(width * 9 / 16)})
+                        page.evaluate("document.querySelector('#summary-section').scrollIntoView({behavior:'instant'})")
+                        page.wait_for_timeout(200)
+                        layout = page.evaluate("""() => {
+                            const rect = el => el.getBoundingClientRect();
+                            const table = rect(document.querySelector('#summary-section'));
+                            const photos = [...document.querySelectorAll('.wallpaper-panel, .wallpaper-caption')];
+                            const sections = [...document.querySelectorAll('main > section:not([hidden])')];
+                            const content = [...document.querySelectorAll(
+                                '#summary-table .country-name, #summary-table .sort-label, #summary-table td')];
+                            return {
+                                width: table.width,
+                                separate: rect(document.querySelector('.chart-panel')).right <=
+                                    rect(document.querySelector('.ranking-panel')).left,
+                                aligned: sections.every(el => Math.abs(rect(el).width - table.width) < 1),
+                                clear: photos.length > 2 && photos.every(el => rect(el).width > 0 &&
+                                    (rect(el).right < table.left || rect(el).left > table.right)),
+                                clipped: content.filter(el => el.scrollWidth > el.clientWidth + 1).map(el => el.textContent)
+                            };
+                        }""")
+                        assert layout['width'] >= previous_width and layout['aligned'], (lang, width, layout)
+                        assert layout['clear'] and layout['separate'] and not layout['clipped'], (lang, width, layout)
+                        previous_width = layout['width']
+                    page.locator('#europe-overload').click()
+                    assert page.locator('#summary-section').bounding_box()['width'] == full_width
+                    print(f'PASS {lang}: Europa Overload gutters, section widths and table content', flush=True)
                     # Sticky header must remain below, not underneath, global controls.
                     page.evaluate("window.scrollTo(0,document.querySelector('#summary-table').getBoundingClientRect().top+window.scrollY+200)")
                     assert page.locator('#summary-head th').first.evaluate("el=>getComputedStyle(el).position") == 'sticky'
@@ -106,6 +151,8 @@ def check(db: Path, artifacts: Path) -> None:
 
                 period(2025, 7)
                 assert page.locator('#summary-head th').count() == 11
+                assert page.locator('#summary-map option:not([disabled])').count() == 10
+                assert page.locator('#summary-groups th').evaluate_all("cells=>cells.map(c=>c.colSpan)") == [2,2,5,1,1,1]
                 assert page.locator(f'#summary-head [data-sort-key="{household}"]').count() == 0
                 assert page.evaluate("sortKey") == 'generation_twh'
                 for metric in ('wind_share_pct', 'solar_share_pct'):
@@ -116,7 +163,7 @@ def check(db: Path, artifacts: Path) -> None:
                             {minimumFractionDigits:1, maximumFractionDigits:1});
                         return cell?.textContent.trim()===expected;
                     })""", metric), metric
-                    page.locator(f'#summary-head [data-map-metric="{metric}"]').click()
+                    page.locator('#summary-map').select_option(metric)
                     page.wait_for_function('metric=>mapMetricId===metric', arg=metric)
                 page.locator('#summary-section').screenshot(path=str(artifacts / 'summary-monthly.png'))
                 print("PASS monthly: 10 metrics, no annual-only columns, sort reset, wind/solar values, new map actions", flush=True)
@@ -125,6 +172,7 @@ def check(db: Path, artifacts: Path) -> None:
                 assert page.locator('#summary-body .table-rank').all_text_contents() == ['—'] * 31
                 assert page.evaluate("data.every(row=>Array.isArray(row.generation_months))")
                 assert page.locator('.summary-period').count() == 31
+                assert page.locator("#summary-body tr").evaluate_all("rows=>rows.every(row=>row.style.getPropertyValue('--bar')==='0%')")
                 page.locator('#summary-section').screenshot(path=str(artifacts / 'summary-ytd.png'))
                 period(date.today().year, date.today().month)
                 assert page.locator('#summary-body .table-rank').all_text_contents() == ['—'] * 31

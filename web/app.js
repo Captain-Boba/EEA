@@ -1,18 +1,20 @@
 const {t, locale, language, apiFetch} = window.AtlasI18n;
-const TABLE_METRIC_IDS = [
-  "generation_twh",
-  "consumption_twh",
-  "consumption_per_capita_mwh",
-  "renewable_share_pct",
-  "wind_share_pct",
-  "solar_share_pct",
-  "fossil_share_pct",
-  "nuclear_share_pct",
-  "net_import_share_pct",
-  "carbon_intensity_gco2eq_kwh",
-  "price_avg_eur_mwh",
-  "household_electricity_price_eur_mwh",
+const SUMMARY_GROUPS = [
+  ["Power balance", ["generation_twh", "consumption_twh", "consumption_per_capita_mwh"]],
+  ["Power mix", ["renewable_share_pct", "wind_share_pct", "solar_share_pct", "fossil_share_pct", "nuclear_share_pct"]],
+  ["Trade", ["net_import_share_pct"]],
+  ["Emissions", ["carbon_intensity_gco2eq_kwh"]],
+  ["Electricity price", ["price_avg_eur_mwh", "household_electricity_price_eur_mwh"]],
 ];
+const TABLE_METRIC_IDS = SUMMARY_GROUPS.flatMap(([, ids]) => ids);
+const SUMMARY_GROUP_STARTS = new Set(SUMMARY_GROUPS.map(([, ids]) => ids[0]));
+const SUMMARY_LABELS = {
+  generation_twh: "Generation", consumption_twh: "Consumption", consumption_per_capita_mwh: "Consumption per capita",
+  renewable_share_pct: "Renewables", wind_share_pct: "Wind", solar_share_pct: "Solar",
+  fossil_share_pct: "Fossil fuels", nuclear_share_pct: "Nuclear", net_import_share_pct: "Net import share",
+  carbon_intensity_gco2eq_kwh: "Carbon intensity", price_avg_eur_mwh: "Wholesale",
+  household_electricity_price_eur_mwh: "Households",
+};
 const STORAGE_METRIC_IDS = [
   "battery_energy_gwh",
   "battery_power_gw",
@@ -118,12 +120,11 @@ let chartPinnedIndex = null;
 let chartHoverThrottle = null;
 let activeComparisonPreset = null;
 let knownMaximumComparisonRange = null;
-const FLAG_COLOR_CACHE = new Map();
-const CHART_FALLBACK_COLORS = [
-  "#c0e040", "#e04000", "#4090ff", "#e020e0", "#00e000",
-  "#00a080", "#60a000", "#00e0e0", "#8040e0", "#e04080",
+// A shared palette for up to ten selections, independent of flag colors and rank.
+const CHART_COLORS = [
+  "#ffcc59", "#65bdff", "#40dda2", "#d29bff", "#ff778b",
+  "#94ec4d", "#fe44e0", "#755fec", "#ff5d21", "#178193",
 ];
-const MIN_CHART_COLOR_DISTANCE = 96;
 
 const $ = id => document.getElementById(id);
 const MIN_YEAR = 2015;
@@ -230,26 +231,27 @@ function escapeAttribute(value) {
   return escapeHtml(value);
 }
 
-function metricHeader(id, activeKey, direction, allowMap = true, description = "") {
+function metricHeader(id, activeKey, direction, inlineActions = true, description = "") {
   const metric = metricDefinition(id);
   const activeSort = activeKey === id;
   const ariaSort = activeSort ? ` aria-sort="${direction > 0 ? "ascending" : "descending"}"` : "";
   // Table columns need a concise, unique domain label.  The three-level
   // presentation labels belong to selectors and detail views; using only
   // their middle line here would turn several columns into just "Anteil".
-  const label = tableHeaderText((metric.label || metric.label_de));
+  const label = inlineActions ? tableHeaderText(metric.label || metric.label_de) : t(SUMMARY_LABELS[id]);
   const unitLabel = tableHeaderText(metric.unit);
   const unitText = description ? escapeHtml(unitLabel).replaceAll("/", "/<wbr>") : escapeHtml(unitLabel);
   const unit = unitLabel ? `<span class="unit">${unitText}</span>` : "";
-  const mapAction = allowMap && metric.map
+  const mapAction = inlineActions && metric.map
     ? `<button type="button" class="map-column-action${mapMetricId === id ? " active" : ""}" data-map-metric="${id}" aria-label="${escapeAttribute(t("Show {{label}} on the map", {label}))}">${t("Map")}</button>`
     : "";
   const descending = `<button type="button" class="sort-indicator${activeSort && direction < 0 ? " active" : ""}" data-sort-key="${id}" data-sort-direction="-1" aria-label="${escapeAttribute(t("Sort {{label}} descending", {label}))}" aria-pressed="${activeSort && direction < 0}">↓</button>`;
   const ascending = `<button type="button" class="sort-indicator${activeSort && direction > 0 ? " active" : ""}" data-sort-key="${id}" data-sort-direction="1" aria-label="${escapeAttribute(t("Sort {{label}} ascending", {label}))}" aria-pressed="${activeSort && direction > 0}">↑</button>`;
-  const headerActions = `<span class="table-header-actions">${descending}${mapAction}${ascending}</span>`;
-  return `<th scope="col" data-key="${id}"${ariaSort} class="${activeSort ? "sort-column-active" : ""}">
+  const headerActions = inlineActions ? `<span class="table-header-actions">${descending}${mapAction}${ascending}</span>` : "";
+  const arrow = !inlineActions && activeSort ? `<span aria-hidden="true"> ${direction > 0 ? "↑" : "↓"}</span>` : "";
+  return `<th scope="col" data-key="${id}"${ariaSort} class="${activeSort ? "sort-column-active" : ""}${!inlineActions && SUMMARY_GROUP_STARTS.has(id) ? " group-start" : ""}">
     <button type="button" class="sort-action" data-sort-key="${id}" title="${escapeAttribute(description)}" aria-label="${escapeAttribute(t("Sort {{label}}", {label}) + (description ? ` · ${description}` : ""))}">
-      <span class="table-header-copy"><span class="sort-label">${escapeHtml(label)}</span>${unit}</span>
+      <span class="table-header-copy"><span class="sort-label">${escapeHtml(label)}${arrow}</span>${unit}</span>
     </button>
     ${headerActions}
   </th>`;
@@ -455,28 +457,36 @@ function renderHead() {
   const ids = summaryMetricIds(monthly);
   if (!ids.includes(sortKey)) { sortKey = "generation_twh"; sortDirection = -1; }
   $("summary-metric-cols").span = ids.length;
-  $("summary-head").innerHTML = leadingTableHeader(true)
-    + ids.map(id => metricHeader(id, sortKey, sortDirection, true,
-      [t("{{available}}/{{total}} countries · {{period}}", {available: data.filter(row => Number.isFinite(row[id])).length, total: data.length, period: data[0]?.period || "—"}),
-        metricDefinition(id).source,
-        id === "household_electricity_price_eur_mwh" ? t("Annual household price including taxes; consumption band 2,500–4,999 kWh/year. Not adjusted for purchasing power.") : ""].filter(Boolean).join(" · ")
-    )).join("");
-  const notes = [t("{{period}} · Coverage and sources: hover over column headings or focus their buttons.", {period: data[0]?.period || "—"})];
+  const period = data[0]?.period || "—";
+  $("summary-date").textContent = `${monthly ? t("Month") : t("Year")} · ${period}`;
+  $("summary-groups").innerHTML = '<th colspan="2"></th>' + SUMMARY_GROUPS.map(([label, group]) => {
+    const count = group.filter(id => ids.includes(id)).length;
+    return count ? `<th scope="colgroup" colspan="${count}">${escapeHtml(t(label))}</th>` : "";
+  }).join("");
+  const descriptions = new Map(ids.map(id => [id, [
+    t("{{available}}/{{total}} countries · {{period}}", {available: data.filter(row => Number.isFinite(row[id])).length, total: data.length, period}),
+    metricDefinition(id).source,
+    id === "household_electricity_price_eur_mwh" ? t("Annual household price including taxes; consumption band 2,500–4,999 kWh/year. Not adjusted for purchasing power.") : "",
+  ].filter(Boolean).join(" · ")]));
+  $("summary-coverage").innerHTML = ids.map(id =>
+    `<dt>${escapeHtml(metricDefinition(id).label)}</dt><dd>${escapeHtml(descriptions.get(id))}</dd>`).join("");
+  $("summary-head").innerHTML = `<th colspan="2" aria-label="${t("Rank, country and country selection for the time comparison")}"><span>#</span>${t("Country")}</th>`
+    + ids.map(id => metricHeader(id, sortKey, sortDirection, false, descriptions.get(id))).join("");
+  $("summary-map").innerHTML = `<option value="" disabled>${t("Other metric")}</option>` + ids.filter(id => metricDefinition(id).map)
+    .map(id => `<option value="${id}">${escapeHtml(t(SUMMARY_LABELS[id]))}</option>`).join("");
+  syncSummaryMap();
+  const notes = [];
   if (monthly) notes.push(t("Household prices and consumption per capita are available in the annual view only."));
   if (data.some(row => row.period_status === "ytd")) notes.push(t("YTD: country periods may differ. Values can be sorted, but ranks are not assigned. Generation months are shown with each country."));
   else if (data.some(row => row.period_status === "provisional_current_month")) notes.push(t("Current month: provisional values, no ranks."));
+  $("summary-note").hidden = !notes.length;
   $("summary-note").textContent = notes.join(" ");
   bindSort("#summary-head .sort-action", key => {
     if (sortKey === key) sortDirection *= -1;
     else { sortKey = key; sortDirection = -1; }
     render();
+    $("summary-head").querySelector(`[data-sort-key="${key}"]`).focus({preventScroll: true});
   });
-  bindSortDirection("#summary-head [data-sort-direction]", (key, direction) => {
-    sortKey = key;
-    sortDirection = direction;
-    render();
-  });
-  bindMapColumnActions($("summary-head"));
   fitTableHeaderText("summary-head");
 }
 
@@ -486,13 +496,17 @@ function render() {
   const sorted = sortRows(data, sortKey, sortDirection);
   const showRanks = summaryAllowsRank(data, sortKey);
   const ids = summaryMetricIds(data[0]?.period?.length === 7);
+  // Scale against all countries (not just the preview). No magnitude bars for
+  // signed metrics, incomplete periods or missing observations.
+  const values = data.map(row => row[sortKey]).filter(Number.isFinite);
+  const barMax = showRanks && values.every(value => value >= 0) ? Math.max(0, ...values) : 0;
   const visibleRows = summaryExpanded ? sorted : sorted.slice(0, TABLE_PREVIEW_LIMIT);
   $("summary-body").innerHTML = visibleRows.map((row, index) => {
     const isSelected = selected.has(row.country_code);
-    return `<tr data-country-row="${row.country_code}" style="--row-index:${index}">
+    return `<tr data-country-row="${row.country_code}" style="--row-index:${index};--bar:${barMax && Number.isFinite(row[sortKey]) ? 100 * row[sortKey] / barMax : 0}%">
     <td class="selection-cell${isSelected ? " is-selected" : ""}"><button type="button" class="table-rank selection-toggle${isSelected ? " is-selected" : ""}" aria-label="${escapeAttribute(isSelected ? t("Deselect {{country}}", {country: row.country_name}) : t("Select {{country}}", {country: row.country_name}))}" aria-pressed="${isSelected}" data-country="${row.country_code}">${showRanks && Number.isFinite(row[sortKey]) ? index + 1 : "—"}</button></td>
     <th scope="row">${tableCountry(row)}${row.period_status === "ytd" ? `<small class="summary-period" title="${escapeAttribute(t("Generation months: {{months}}", {months: row.generation_months?.join(", ") || "—"}))}">${t("Generation")}: ${escapeHtml(row.generation_months?.map(month => month.slice(5)).join(", ") || "—")} · ${escapeHtml(row.period)}</small>` : ""}</th>
-    ${ids.map(id => `<td data-metric="${id}" title="${escapeAttribute(summaryCellDescription(row, id))}" class="${sortKey === id ? "sort-column-active" : ""}">${formatTableValue(row[id], id)}</td>`).join("")}
+    ${ids.map(id => `<td data-metric="${id}" title="${escapeAttribute(summaryCellDescription(row, id))}" class="${sortKey === id ? "sort-column-active" : ""}${SUMMARY_GROUP_STARTS.has(id) ? " group-start" : ""}">${formatTableValue(row[id], id)}</td>`).join("")}
   </tr>`;
   }).join("");
   updateTableDisclosure("summary", summaryExpanded, sorted.length);
@@ -786,7 +800,6 @@ function renderMapControls() {
   } else {
     $("map-availability").textContent = t("Not available for this representation and period.");
   }
-  highlightMapColumn();
   syncEnhancedSelectMenus(["map-family", "map-representation"]);
 }
 
@@ -821,15 +834,13 @@ async function setMapMetric(metricId, scrollToMap = false) {
   }
   renderMapControls();
   renderMap();
-  renderHead();
-  highlightMapColumn();
   if (mapUrlState()) writeMapUrl();
   if (scrollToMap) $("atlas-map-section").scrollIntoView({behavior: "smooth", block: "start"});
 }
 
-function highlightMapColumn() {
-  // The table highlight represents the active sort. The map relation is shown
-  // exclusively by the selected "Karte" action in each column header.
+function syncSummaryMap() {
+  const menu = $("summary-map");
+  menu.value = summaryMetricIds(isMonthView()).includes(mapMetricId) ? mapMetricId : "";
 }
 
 function mapRow(code, metric) {
@@ -898,10 +909,10 @@ function countryDetail(code, metric) {
   const source = provenance?.source_label || metric.source;
   const coverage = provenance?.coverage_type ? `<span>Coverage: ${escapeHtml(provenance.coverage_type)}</span>` : "";
   return {
-    html: `<strong>${escapeHtml(countryName(code))}</strong>
+    html: `<strong><img alt="" width="28" src="/assets/flags/${flagCode(code)}.svg">${escapeHtml(countryName(code))}</strong>
       ${metricLabelHtml(metric, "metric-labeling detail-metric-labeling")}
       <b>${escapeHtml(formatted + unit)}</b>
-      <span>${escapeHtml(periodLabel(metric, row))}</span>
+      <span class="${metric.temporal_availability.snapshot ? "snapshot-date" : "detail-date"}">${escapeHtml(periodLabel(metric, row))}</span>
       <span>${t("Data status")}: ${escapeHtml(statusLabel(row, metric))}</span>
       ${coverage}
       <span>${t("Source")}: ${escapeHtml(source)}</span>
@@ -1141,14 +1152,16 @@ function renderMap() {
     path.setAttribute("aria-label", countryDetail(path.dataset.countryCode, metric).label);
   });
   $("map-metric-title").innerHTML = metricLabelHtml(metric);
-  $("map-period").textContent = periodLabel(metric, mapRow("DE", metric));
+  const period = periodLabel(metric, mapRow("DE", metric));
+  $("map-period").textContent = /^\d{4}$/.test(period) ? `${t("Annual values")} · ${period}` : period;
+  $("map-date").textContent = metric.temporal_availability.snapshot ? "" : `${isMonthView() ? t("Month") : t("Year")} · ${isMonthView() ? period : selectedYear()}`;
   renderLegend(metric, scale);
   renderMapLabels(metric);
   if (focusedMapCountry) {
     $("map-detail").innerHTML = countryDetail(focusedMapCountry, metric).html;
     bindProfileTriggers($("map-detail"));
   }
-  highlightMapColumn();
+  syncSummaryMap();
 }
 
 async function loadMapAsset() {
@@ -1219,79 +1232,12 @@ function flagCode(code) {
   return code === "UK" ? "gb" : code.toLowerCase();
 }
 
-const NAMED_FLAG_COLORS = {
-  red: "#ff0000", blue: "#0000ff", green: "#008000", yellow: "#ffff00",
-  gold: "#ffd700", orange: "#ff8c00", white: "#ffffff", black: "#000000",
-};
-
-function normalizedHexColor(value) {
-  let color = value.trim().toLowerCase();
-  color = NAMED_FLAG_COLORS[color] || color;
-  if (/^#[0-9a-f]{3}$/.test(color)) {
-    color = `#${color[1]}${color[1]}${color[2]}${color[2]}${color[3]}${color[3]}`;
-  }
-  return /^#[0-9a-f]{6}$/.test(color) ? color : null;
-}
-
-function rgbColor(color) {
-  const value = normalizedHexColor(color);
-  if (!value) return null;
-  return [1, 3, 5].map(index => Number.parseInt(value.slice(index, index + 2), 16));
-}
-
-function usefulFlagColor(color) {
-  const rgb = rgbColor(color);
-  if (!rgb) return false;
-  const [red, green, blue] = rgb.map(channel => channel / 255);
-  const luminance = .2126 * red + .7152 * green + .0722 * blue;
-  const saturation = Math.max(red, green, blue) - Math.min(red, green, blue);
-  return luminance >= .17 && luminance <= .9 && saturation >= .18;
-}
-
-function extractFlagColors(svgText) {
-  const colors = [...svgText.matchAll(/\bfill=["']([^"']+)["']/gi)]
-    .map(match => normalizedHexColor(match[1]))
-    .filter(color => color && usefulFlagColor(color));
-  return [...new Set(colors)];
-}
-
-function colorDistance(first, second) {
-  const a = rgbColor(first);
-  const b = rgbColor(second);
-  if (!a || !b) return 0;
-  return Math.sqrt(a.reduce((sum, channel, index) => sum + (channel - b[index]) ** 2, 0));
-}
-
-function assignCountryColors(countryCodes, candidatesByCode) {
-  const colors = countryCodes.map((_code, index) => CHART_FALLBACK_COLORS[index % CHART_FALLBACK_COLORS.length]);
-  countryCodes.forEach((code, index) => {
-    const preferred = (candidatesByCode.get(code) || []).find(candidate => colors.every((other, otherIndex) => (
-      otherIndex === index || colorDistance(candidate, other) >= MIN_CHART_COLOR_DISTANCE
-    )));
-    if (preferred) colors[index] = preferred;
-  });
-  return new Map(countryCodes.map((code, index) => [code, colors[index]]));
-}
-
-async function prepareTimeseriesColors(payload) {
-  const candidates = new Map();
-  await Promise.all(payload.countries.map(async country => {
-    const code = country.country_code;
-    if (!FLAG_COLOR_CACHE.has(code)) {
-      try {
-        const response = await fetch(`/assets/flags/${flagCode(code)}.svg`);
-        FLAG_COLOR_CACHE.set(code, response.ok ? extractFlagColors(await response.text()) : []);
-      } catch (_error) {
-        FLAG_COLOR_CACHE.set(code, []);
-      }
-    }
-    candidates.set(code, FLAG_COLOR_CACHE.get(code));
-  }));
-  timeseriesColors = assignCountryColors(payload.countries.map(country => country.country_code), candidates);
+function assignCountryColors(countryCodes) {
+  return new Map(countryCodes.map((code, index) => [code, CHART_COLORS[index]]));
 }
 
 function chartColor(countryCode, index) {
-  return timeseriesColors.get(countryCode) || CHART_FALLBACK_COLORS[index % CHART_FALLBACK_COLORS.length];
+  return timeseriesColors.get(countryCode) || CHART_COLORS[index];
 }
 
 function renderCountryControls() {
@@ -1409,7 +1355,14 @@ function renderEnhancedSelectMenu(select) {
   const trigger = control.querySelector(".enhanced-select-trigger");
   const menu = control.querySelector(".enhanced-select-menu");
   const selectedOption = select.selectedOptions[0];
-  trigger.querySelector(".enhanced-select-value").textContent = selectedOption?.textContent.trim() || t("Select …");
+  let caption = selectedOption?.textContent.trim() || t("Select …");
+  if (select.id === "compare-metric") {
+    const lowCarbon = select.value === DEFAULT_COMPARISON_METRIC;
+    $("compare-representation-label").textContent = lowCarbon
+      ? `${t("Representation")} · ${t("Renewables and nuclear")}` : t("Representation");
+    if (lowCarbon) caption = t("Share of total generation in %");
+  }
+  trigger.querySelector(".enhanced-select-value").textContent = caption;
   trigger.disabled = select.disabled;
   const grouped = [...select.children].filter(child => child.tagName === "OPTGROUP");
   const optionButton = option => {
@@ -1845,7 +1798,7 @@ async function loadTimeseries({scroll = false, updateUrl = true, availabilityPre
   }
   timeseriesData = payload;
   configureComparisonAxisMode(payload.metric);
-  await prepareTimeseriesColors(payload);
+  timeseriesColors = assignCountryColors(payload.countries.map(country => country.country_code));
   clearChartHoverThrottle();
   chartHoverIndex = null;
   chartPinnedIndex = null;
@@ -2243,11 +2196,12 @@ function renderRanking(index) {
   $("atlas-average-value").dataset.numeric = Number.isFinite(average) ? String(average) : "";
   $("atlas-average-value").innerHTML = `${t("Atlas average")} · <span class="ranking-average-number" data-numeric="${Number.isFinite(average) ? average : ""}">${formatMetricValue(average, timeseriesData.metric)}</span> ${escapeHtml(timeseriesData.metric.unit)}`;
   const baselineYear = comparisonBaselineYear();
+  $("ranking-value-label").textContent = isBoundedPercentagePlotMetric(timeseriesData.metric) ? t("Share") : t("Value");
   $("ranking-baseline-note").textContent = timeseriesData.granularity === "monthly"
     ? `${t("Change from the same calendar month in")} ${baselineYear}`
     : `${t("Change from the annual value in")} ${baselineYear}`;
   $("ranking-list").innerHTML = entries.map(entry => {
-    return `<li data-country="${entry.country.country_code}" class="ranking-item${Number.isFinite(entry.value) ? "" : " missing-value"}">
+    return `<li data-country="${entry.country.country_code}" style="--series:${chartColor(entry.country.country_code, entry.countryIndex)}" class="ranking-item${Number.isFinite(entry.value) ? "" : " missing-value"}">
       <span class="ranking-rank">${entry.rank || "—"}</span>
       <img src="/assets/flags/${flagCode(entry.country.country_code)}.svg" alt="" width="24" height="18">
       <span class="ranking-country"><b>${entry.country.country_code}${SHOW_RANKING_DATA_QUALITY_NOTICES && entry.fallback.active ? `<sup class="ranking-fallback-marker" aria-label="${t("Note")}">*</sup>` : ""}</b><small>${escapeHtml(entry.country.country_name)}</small></span>
@@ -2336,9 +2290,7 @@ if (typeof module !== "undefined" && module.exports) {
     buildComparisonCsv,
     retainedComparisonNotice,
     statusLabel,
-    colorDistance,
     electromobilityRowsForView,
-    extractFlagColors,
     flagCode,
     formatTableValue,
     availableComparisonRange,
@@ -2604,7 +2556,7 @@ function mapIsFullscreen() {
 function updateMapFullscreenButton() {
   const active = mapIsFullscreen();
   const button = $("map-fullscreen");
-  button.textContent = active ? t("Exit fullscreen") : t("Fullscreen");
+  button.querySelector("span").textContent = active ? t("Exit fullscreen") : t("Fullscreen");
   button.setAttribute("aria-pressed", String(active));
 }
 
@@ -3073,7 +3025,7 @@ function syncPeriodControls() {
 function updateComparisonFullscreenButton() {
   const active = comparisonIsFullscreen();
   const button = $("comparison-fullscreen");
-  button.textContent = active ? t("Exit fullscreen") : t("Fullscreen");
+  button.querySelector("span").textContent = active ? t("Exit fullscreen") : t("Fullscreen");
   button.setAttribute("aria-pressed", String(active));
 }
 
@@ -3180,6 +3132,7 @@ $("copy-link").addEventListener("click", async () => {
   await navigator.clipboard.writeText(url);
   $("comparison-status").textContent = t("Link copied.");
 });
+$("summary-map").addEventListener("change", event => setMapMetric(event.target.value, true));
 $("map-family").addEventListener("change", async event => {
   const variants = orderedMetricVariants(mapMetrics().filter(metric => familyKey(metric) === event.target.value));
   const next = variants.find(metricAvailable)
@@ -3209,9 +3162,22 @@ document.addEventListener?.("fullscreenchange", () => {
   updateDynamicDocumentTitle();
   renderTimeseriesChart();
 });
+function closeExportMenus(target) {
+  for (const menu of document.querySelectorAll(".export-menu[open]")) {
+    if (target && menu.contains(target) && !target.closest("button")) continue;
+    menu.open = false;
+    if (!target || menu.contains(target)) menu.querySelector("summary").focus({preventScroll: true});
+  }
+}
+
+document.addEventListener?.("click", event => closeExportMenus(event.target));
+document.addEventListener?.("focusin", event => {
+  if (!event.target.closest(".export-menu")) closeExportMenus(event.target);
+});
 document.addEventListener?.("keydown", event => {
   if (event.key === "Escape") {
-    if (comparisonIsFullscreen() || mapIsFullscreen()) document.exitFullscreen();
+    if (document.querySelector(".export-menu[open]")) closeExportMenus();
+    else if (comparisonIsFullscreen() || mapIsFullscreen()) document.exitFullscreen();
     else if (activeInfoTrigger) closeInfoPanel(true);
   }
 });
@@ -3223,13 +3189,11 @@ window.__atlasMapTest = {
 window.__atlasCompareTest = {
   availableComparisonRange,
   buildComparisonCsv,
-  colorDistance,
   comparisonPresetRange,
   chartIndexFromClientX,
   createLeadingTrailingThrottle,
   clearChartHoverThrottle,
   assignCountryColors,
-  extractFlagColors,
   flagCode,
   latestCompleteComparisonIndex,
   latestCompleteComparisonPeriod,

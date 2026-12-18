@@ -66,7 +66,22 @@ def check(db: Path, artifacts: Path) -> None:
                     # The map toolbar must not cover either dropdown or checkbox.
                     actions = page.locator(".map-actions").bounding_box()
                     controls = page.locator(".map-controls").bounding_box()
-                    assert actions["y"] >= controls["y"] + controls["height"]
+                    assert actions["y"] + actions["height"] <= controls["y"]
+                    for kind, formats in (("map", ["SVG", "PNG"]), ("comparison", ["CSV", "SVG", "PNG"])):
+                        menu = page.locator(f".{kind}-actions .export-menu")
+                        menu.locator("summary").click()
+                        assert menu.locator("button").all_inner_texts() == formats
+                        page.keyboard.press("Escape")
+                        assert not menu.evaluate("el => el.open")
+                        menu.locator("summary").click()
+                        with page.expect_download() as downloaded:
+                            menu.locator("button").first.click()
+                        assert downloaded.value.suggested_filename.endswith("." + formats[0].lower())
+                        assert not menu.evaluate("el => el.open")
+                    assert page.locator(".ranking-item").evaluate_all("""items => items.every(item =>
+                        item.style.getPropertyValue('--series') === document.querySelector(
+                            '[data-country-line="' + item.dataset.country + '"]').getAttribute('stroke'))""")
+                    page.evaluate("window.scrollTo(0,0)")
                     page.screenshot(path=str(artifacts / f"home-{lang}.png"))
                     for name, expression in (("map", "serializedMapSvg()"), ("comparison", "serializedComparisonExportSvg()")):
                         svg = page.evaluate(expression)
@@ -87,6 +102,12 @@ def check(db: Path, artifacts: Path) -> None:
                     page.wait_for_function("document.fullscreenElement?.id === 'map-stage'")
                     assert page.locator("#map-fullscreen").inner_text() == ("Exit fullscreen" if lang == "en" else "Vollbild verlassen")
                     page.locator("#map-fullscreen").click()
+                    page.wait_for_function("!document.fullscreenElement")
+                    page.locator("#comparison-fullscreen").click()
+                    page.wait_for_function("document.fullscreenElement?.id === 'comparison-stage'")
+                    page.locator(".comparison-actions .export-menu summary").click()
+                    assert page.locator("#export-png").is_visible()
+                    page.locator("#comparison-fullscreen").click()
                     page.wait_for_function("!document.fullscreenElement")
                     print(f"PASS {lang}: rendering, root state, map/plot SVG and PNG, CSV", flush=True)
 

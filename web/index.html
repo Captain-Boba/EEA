@@ -20,9 +20,9 @@
   <meta name="twitter:title" content="{{ t("Europe’s electricity systems at a glance.") }}">
   <meta name="twitter:description" content="{{ t("Compare 31 European countries by generation, electricity mix, prices, emissions, capacity, trade, storage and electric mobility – with historical data and interactive analysis.") }}">
   <script src="/mobile-viewport.js?v=desktop-workspace-v1"></script>
-  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/style.css?v=atlas-tools-v2">
   <script src="/vendor/i18next/i18next-26.0.0.min.js"></script>
-  <script src="/locales/resources.js?v=bilingual-v1"></script>
+  <script src="/locales/resources.js?v=atlas-tools-v2"></script>
   <script src="/i18n.js?v=bilingual-v1"></script>
   <link rel="alternate" hreflang="de" href="{{ alternate_de }}">
   <link rel="alternate" hreflang="en" href="{{ alternate_en }}">
@@ -37,6 +37,31 @@
     <button id="mobile-desktop-notice-close" type="button">{{ t("Open Atlas") }}</button>
   </aside>
   <div id="wallpaper-stream" class="wallpaper-stream" aria-hidden="true"></div>
+  {% macro actions(kind, label) %}
+    {% set prefix = "map-" if kind == "map" else "" %}
+    <div class="{{ kind }}-actions tool-actions" aria-label="{{ label }}">
+      <button id="{{ prefix }}copy-link" type="button" {% if not prefix %}disabled{% endif %}>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 13a5 5 0 007.5.5l3-3a5 5 0 00-7-7L12 5M14 11a5 5 0 00-7.5-.5l-3 3a5 5 0 007 7L12 19"/></svg>
+        {{ t("Copy link") }}
+      </button>
+      <details class="export-menu">
+        <summary>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+          {{ t("Export") }}
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
+        </summary>
+        <div>
+          {% if not prefix %}<button id="export-csv" type="button" disabled>CSV</button>{% endif %}
+          <button id="{{ prefix }}export-svg" type="button" disabled>SVG</button>
+          <button id="{{ prefix }}export-png" type="button" disabled>PNG</button>
+        </div>
+      </details>
+      <button id="{{ kind }}-fullscreen" type="button" aria-pressed="false">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"/></svg>
+        <span>{{ t("Fullscreen") }}</span>
+      </button>
+    </div>
+  {% endmacro %}
   <main>
     <header class="site-header">
       <div class="brand-lockup">
@@ -83,12 +108,11 @@
     <p id="status" role="status">{{ t("Loading data …") }}</p>
 
     <section id="atlas-map-section" aria-labelledby="atlas-map-title">
-      <header class="tool-card-header">
-        <div class="table-card-title">
+      <div id="map-stage" class="map-stage">
+        <header class="tool-card-header">
           <h2 id="atlas-map-title">{{ t("European map") }}</h2>
-        </div>
-      </header>
-        <div id="map-stage" class="map-stage">
+          {{ actions("map", t("View and export map")) }}
+        </header>
           <div class="map-controls" aria-label="{{ t("Map metric") }}">
           <div class="select-field">
             <select id="map-family" aria-controls="atlas-map" aria-label="{{ t("Metric") }}"></select>
@@ -97,14 +121,9 @@
             <select id="map-representation" aria-controls="atlas-map" aria-label="{{ t("Representation") }}"></select>
           </div>
           <label class="value-toggle"><input id="map-values" type="checkbox" checked> {{ t("Show values") }}</label>
+          <span id="map-date" class="view-period"></span>
         </div>
         <p id="map-availability" class="hint" role="status"></p>
-        <div class="map-actions tool-actions" aria-label="{{ t("View and export map") }}">
-          <button id="map-export-svg" type="button" disabled>SVG</button>
-          <button id="map-export-png" type="button" disabled>PNG</button>
-          <button id="map-copy-link" type="button">{{ t("Copy link") }}</button>
-          <button id="map-fullscreen" type="button" aria-pressed="false">{{ t("Fullscreen") }}</button>
-        </div>
         <div class="map-layout">
           <div id="map-frame" class="map-frame" aria-busy="true">
             <div id="map-canvas"></div>
@@ -124,12 +143,11 @@
     </section>
 
     <section id="comparison" aria-labelledby="comparison-title">
-      <header class="tool-card-header">
-        <div class="table-card-title">
-          <h2 id="comparison-title">{{ t("Time comparison") }}</h2>
-        </div>
-      </header>
       <div id="comparison-stage" class="comparison-stage">
+        <header class="tool-card-header">
+          <h2 id="comparison-title">{{ t("Time comparison") }}</h2>
+          {{ actions("comparison", t("Export time series")) }}
+        </header>
         <div id="comparison-controls" class="comparison-controls" aria-label="{{ t("Time comparison controls") }}">
           <div class="country-control">
             <div class="select-field">
@@ -138,14 +156,14 @@
             <div id="compare-chips" class="country-chips" aria-label="{{ t("Selected countries") }}"></div>
           </div>
           <div id="compare-family-picker" class="metric-family-picker">
-            <span id="compare-family-label" class="field-label">{{ t("Metric family") }}</span>
+            <span id="compare-family-label" class="field-label">{{ t("Metric") }}</span>
             <button id="compare-family-trigger" class="metric-family-trigger" type="button" aria-labelledby="compare-family-label compare-family-value" aria-haspopup="dialog" aria-expanded="false" aria-controls="compare-family-menu">
               <span id="compare-family-value"></span>
               <span class="metric-family-chevron" aria-hidden="true"></span>
             </button>
             <select id="compare-family" class="sr-only" tabindex="-1" aria-hidden="true"></select>
           </div>
-          <div class="select-field"><span class="field-label">{{ t("Representation") }}</span>
+          <div class="select-field"><span id="compare-representation-label" class="field-label">{{ t("Representation") }}</span>
             <select id="compare-metric"></select>
           </div>
           <label id="compare-start-label">{{ t("From") }}
@@ -159,13 +177,6 @@
               <option value="full">{{ t("0 to maximum") }}</option>
               <option value="data-range">{{ t("Minimum to maximum") }}</option>
             </select>
-          </div>
-          <div class="comparison-actions tool-actions" aria-label="{{ t("Export time series") }}">
-            <button id="export-csv" type="button" disabled>CSV</button>
-            <button id="export-svg" type="button" disabled>SVG</button>
-            <button id="export-png" type="button" disabled>PNG</button>
-            <button id="copy-link" type="button" disabled>{{ t("Copy link") }}</button>
-            <button id="comparison-fullscreen" class="secondary-action" type="button" aria-pressed="false">{{ t("Fullscreen") }}</button>
           </div>
           <div id="compare-family-menu" class="metric-family-menu" role="dialog" aria-labelledby="compare-family-label" hidden></div>
         </div>
@@ -190,6 +201,7 @@
             </div>
             <div id="atlas-average-value" class="atlas-average-value"></div>
             <p id="ranking-baseline-note" class="ranking-baseline-note"></p>
+            <div class="ranking-columns"><span>{{ t("Country") }}</span><span id="ranking-value-label">{{ t("Value") }}</span><span>{{ t("Change") }}</span></div>
             <ol id="ranking-list" class="ranking-list"></ol>
             <p id="ranking-footnotes" class="ranking-footnotes" hidden></p>
           </aside>
@@ -203,12 +215,28 @@
           <div class="table-card-title">
             <h2 id="summary-title">{{ t("Electricity systems") }}</h2>
           </div>
+          <span id="summary-date" class="view-period"></span>
+          <div class="summary-tools">
+            <label class="summary-map">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2ZM9 3v16m6 2V5"/></svg>
+              {{ t("On map") }}:
+              <select id="summary-map" aria-label="{{ t("Show on map") }}"></select>
+            </label>
+            <button type="button" data-info-target="summary-sources" aria-expanded="false" aria-controls="summary-sources">
+              <span class="info-symbol" aria-hidden="true">i</span>{{ t("Sources and coverage") }}
+            </button>
+          </div>
         </header>
-        <div class="table-card-context"><p id="summary-note" class="hint" role="status"></p></div>
+        <div id="summary-sources" class="table-card-context" hidden>
+          <button class="info-close" type="button">{{ t("Close") }}</button>
+          <h3>{{ t("Sources and coverage") }}</h3>
+          <dl id="summary-coverage"></dl>
+        </div>
+        <p id="summary-note" class="hint" role="status" hidden></p>
         <div id="summary-table-region" class="table-wrap">
           <table id="summary-table">
             <colgroup><col class="table-rank-col"><col class="table-country-col"><col id="summary-metric-cols" span="12"></colgroup>
-            <thead><tr id="summary-head"></tr></thead>
+            <thead><tr id="summary-groups"></tr><tr id="summary-head"></tr></thead>
             <tbody id="summary-body"></tbody>
           </table>
         </div>
@@ -377,6 +405,6 @@
     </footer>
   </main>
   <script src="/wallpapers.js?v=bilingual-v1"></script>
-  <script src="/app.js?v=bilingual-v1"></script>
+  <script src="/app.js?v=atlas-tools-v2"></script>
 </body>
 </html>
